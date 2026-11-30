@@ -63,6 +63,8 @@ Offsets count bytes, not characters. To read more of a document around a result,
 | `size` | integer | The file size in bytes. |
 | `mtime` | timestamp | The file's modification time. |
 
+With `--frontmatter`, a Markdown file also carries the fields of its YAML frontmatter: `title`, `type`, `status`, nested fields such as `owner.team`, dates such as `stale_after` as timestamps, and lists of entries as counts such as `sources.count`. Its search starts after the frontmatter block, so a pattern does not match the block itself; filter on the fields instead.
+
 Documents uploaded as records (`gv upload --records`) carry whatever metadata their records set.
 
 ```text
@@ -72,6 +74,7 @@ size < 102400
 mtime >= (CURRENT_DATE - INTERVAL '7 days')
 (path STARTSWITH 'docs/' OR path STARTSWITH 'guides/') AND size > 0
 owner IS NOT NULL
+type = 'table' AND stale_after < CURRENT_DATE
 ```
 
 - Comparisons: `=`, `!=`, `<`, `<=`, `>`, `>=` and `STARTSWITH`. `ENDSWITH` and `CONTAINS` are not supported; to match a file extension, search with a pattern and check the `key` of each result, or use a path prefix.

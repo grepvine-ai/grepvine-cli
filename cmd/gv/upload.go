@@ -61,6 +61,8 @@ type uploadFile struct {
 	object *s3Object
 	// entry is set for a file read from the zip archive at localPath.
 	entry *zip.File
+	// frontmatter is set when --frontmatter reads this file's frontmatter.
+	frontmatter *frontmatterConfig
 }
 
 // name is how messages refer to the file.
@@ -85,6 +87,10 @@ type uploadJob struct {
 	// source is how much of a record file the job was read from, which an
 	// import measures its progress by.
 	source int64
+	// metadata and searchFrom describe a file published on its own when
+	// --frontmatter read it; otherwise it carries its file metadata.
+	metadata   httpapi.Metadata
+	searchFrom bool
 }
 
 type uploadRecord struct {
@@ -92,6 +98,7 @@ type uploadRecord struct {
 	Content     string                           `json:"content"`
 	Metadata    map[string]httpapi.MetadataValue `json:"metadata"`
 	IfNoneMatch string                           `json:"if_none_match,omitempty"`
+	SearchFrom  string                           `json:"search_from,omitempty"`
 }
 
 func newUploadCommand(a *app) *cobra.Command {
@@ -99,6 +106,8 @@ func newUploadCommand(a *app) *cobra.Command {
 	var recursive, records, archive, asJSON bool
 	var concurrency int
 	var compress string
+	var frontmatter bool
+	var frontmatterGlobs []string
 	command := &cobra.Command{
 		Use:   "upload SOURCE [REMOTE_PATH] --index ORGANIZATION/INDEX",
 		Short: "Upload a file, or a directory with --recursive",
@@ -119,7 +128,13 @@ With --zip, SOURCE is a local zip archive whose files are uploaded under
 their paths in the archive, as if it were extracted to a directory, without
 writing them to disk. REMOTE_PATH, when given, prefixes every key. With
 --zip and --records together, the archive's .ndjson and .jsonl files, with
-or without .gz, are imported as records.`,
+or without .gz, are imported as records.
+
+With --frontmatter, Markdown files (*.md, *.mdx, *.markdown, *.qmd and *.Rmd,
+or the patterns --frontmatter-glob names) that begin with a YAML frontmatter
+block are searched from the line after it, and the block's fields are stored
+as metadata beside path, size and mtime. Other files are uploaded as they are.
+` + frontmatterHelp,
 		Args: cobra.RangeArgs(1, 4),
 		RunE: func(command *cobra.Command, args []string) (err error) {
 			a.jsonOutput, a.totals = asJSON, transferSummary{}
@@ -156,6 +171,12 @@ or without .gz, are imported as records.`,
 			}
 			a.uploadConcurrency = concurrency
 			a.compression.Store(int32(mode))
+			if a.frontmatter, err = newFrontmatterConfig(frontmatter, frontmatterGlobs); err != nil {
+				return err
+			}
+			if records && a.frontmatter != nil {
+				return errors.New("--frontmatter reads files, not --records; set search_from and metadata in the records instead")
+			}
 			if records {
 				return a.uploadRecords(command.Context(), organization, index, source, prefix, recursive, archive)
 			}
@@ -175,6 +196,7 @@ or without .gz, are imported as records.`,
 	command.Flags().BoolVar(&archive, "zip", false, "upload the files a zip archive holds instead of the archive itself")
 	command.Flags().IntVar(&concurrency, "concurrency", defaultUploadConcurrency, "batches to keep in flight")
 	command.Flags().StringVar(&compress, "compress", "auto", "compress batches: auto (not to a local endpoint), always, or never")
+	addFrontmatterFlags(command, &frontmatter, &frontmatterGlobs)
 	return command
 }
 
@@ -289,6 +311,9 @@ func (a *app) uploadFiles(ctx context.Context, organization, index string, statu
 	walk.Go(func() {
 		defer close(names)
 		err := produce(ctx, func(file uploadFile) error {
+			if a.frontmatter.matches(file.key) {
+				file.frontmatter = a.frontmatter
+			}
 			select {
 			case names <- file:
 				return nil
@@ -536,14 +561,28 @@ func encodeChunk(results []readResult, recursive bool, warn func(string), consum
 			if err := flush(); err != nil {
 				return err
 			}
-			if err := consume(uploadJob{files: []uploadFile{result.file}, content: result.content, bytes: result.file.size}); err != nil {
+			job := uploadJob{files: []uploadFile{result.file}, content: result.content, bytes: result.file.size}
+			if result.file.frontmatter != nil {
+				head := result.content
+				if head == nil {
+					var err error
+					if head, err = readUploadHead(result.file); err != nil {
+						return err
+					}
+				}
+				job.metadata, job.searchFrom = describeUpload(result.file, head, warn)
+			}
+			if err := consume(job); err != nil {
 				return err
 			}
 			continue
 		}
+		metadata, searchFrom := describeUpload(result.file, result.content, warn)
 		record := uploadRecord{
-			Key: result.file.key, Content: string(result.content),
-			Metadata: fileMetadata(result.file),
+			Key: result.file.key, Content: string(result.content), Metadata: metadata,
+		}
+		if searchFrom {
+			record.SearchFrom = string(httpapi.SearchFromFrontmatter)
 		}
 		if err := encoder.Encode(record); err != nil {
 			return err
@@ -718,7 +757,7 @@ func (b *chunkBudget) consumed() int {
 // interrupted attempt did not reach.
 func (a *app) sendUploadJob(ctx context.Context, client *httpapi.Client, organization, index string, job uploadJob) ([]httpapi.MutationResult, error) {
 	if job.data == nil {
-		return a.sendLargeFile(ctx, client, organization, index, job.files[0], job.content)
+		return a.sendLargeFile(ctx, client, organization, index, job)
 	}
 	idempotency := uploadID(organization, index, job.data)
 	var throttledWait time.Duration
@@ -772,11 +811,57 @@ func fileMetadata(file uploadFile) httpapi.Metadata {
 	}
 }
 
-// sendLargeFile publishes one file on its own. content is the file when it was
-// already read; otherwise every attempt reads it again from its source. A file
-// the index refused is returned as a failed result, as a batch reports one.
-func (a *app) sendLargeFile(ctx context.Context, client *httpapi.Client, organization, index string, file uploadFile, content []byte) ([]httpapi.MutationResult, error) {
-	idempotency := uploadID(organization, index, []byte(file.key+fmt.Sprint(file.size, file.mtime.UnixNano())))
+// describeUpload returns the metadata an upload stores with a file, and
+// whether it asks for the search to start after the file's frontmatter.
+// head is the file, or at least its first 64 KiB and one byte more.
+func describeUpload(file uploadFile, head []byte, warn func(string)) (httpapi.Metadata, bool) {
+	metadata := fileMetadata(file)
+	if file.frontmatter == nil {
+		return metadata, false
+	}
+	result := file.frontmatter.extractFrontmatter(file.name(), head, warn)
+	return mergeFrontmatter(metadata, result.fields), true
+}
+
+// readUploadHead reads the start of a file that is published on its own, for
+// its frontmatter.
+func readUploadHead(file uploadFile) ([]byte, error) {
+	handle, err := openUploadFile(context.Background(), file, nil)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", file.name(), err)
+	}
+	defer handle.Close()
+	head, err := readFrontmatterHead(handle)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", file.name(), err)
+	}
+	return head, nil
+}
+
+// sendLargeFile publishes one file on its own. Its content is the job's when it
+// was already read; otherwise every attempt reads it again from its source. A
+// file the index refused is returned as a failed result, as a batch reports one.
+func (a *app) sendLargeFile(ctx context.Context, client *httpapi.Client, organization, index string, job uploadJob) ([]httpapi.MutationResult, error) {
+	file, content := job.files[0], job.content
+	metadata := job.metadata
+	if metadata == nil {
+		metadata = fileMetadata(file)
+	}
+	var searchFrom httpapi.OptSearchFrom
+	if job.searchFrom {
+		searchFrom = httpapi.NewOptSearchFrom(httpapi.SearchFromFrontmatter)
+	}
+	identity := []byte(file.key + fmt.Sprint(file.size, file.mtime.UnixNano()))
+	if job.metadata != nil {
+		// The key names what is sent with the file too, so changing only its
+		// frontmatter fields or its search start is a new request.
+		described, err := json.Marshal(metadata)
+		if err != nil {
+			return nil, err
+		}
+		identity = append(append(append(identity, 0), described...), "\x00search_from=frontmatter"...)
+	}
+	idempotency := uploadID(organization, index, identity)
 	var throttledWait time.Duration
 	for attempt := 0; attempt < uploadRetryAttempts; attempt++ {
 		if err := a.awaitThrottle(ctx); err != nil {
@@ -787,7 +872,7 @@ func (a *app) sendLargeFile(ctx context.Context, client *httpapi.Client, organiz
 			return nil, err
 		}
 		response, callErr := client.PutDocument(ctx, &httpapi.PutDocumentFormMultipart{
-			Key: file.key, Metadata: httpapi.NewOptMetadata(fileMetadata(file)),
+			Key: file.key, Metadata: httpapi.NewOptMetadata(metadata), SearchFrom: searchFrom,
 			Content: ogenhttp.MultipartFile{Name: path.Base(file.key), File: handle, Size: file.size},
 		}, httpapi.PutDocumentParams{
 			Organization: httpapi.Name(organization), Index: httpapi.IndexName(index), IdempotencyKey: idempotency,
