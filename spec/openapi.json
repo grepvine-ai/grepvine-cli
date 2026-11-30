@@ -4,7 +4,7 @@
   "info": {
     "title": "Grepvine API",
     "version": "0.1.0",
-    "description": "Control-plane and search API for the Grepvine beta.",
+    "description": "Control-plane and search API for the Grepvine beta.\n\nA request body is at most 1 MiB, except a document upload, which carries one document of at most\n1 GiB, and a batch of documents to store or delete, which is at most 128 MiB after decoding. A body\nover its limit is refused with 413 and code `request_too_large`: send fewer or smaller items.\n",
     "license": {
       "name": "Apache 2.0",
       "identifier": "Apache-2.0",
@@ -218,7 +218,7 @@
     "/auth/login": {
       "post": {
         "summary": "Create a user session",
-        "description": "Signs in with a username or email address and a password, and starts a browser session: the response sets the session cookie and returns, in X-Csrf-Token, the token every state change made with that cookie must send. A 401 means the credentials were not accepted. Programs authenticate with an API key instead.",
+        "description": "Signs in with a username or email address and a password, and starts a browser session: the response sets the session cookie and returns, in X-Csrf-Token, the token every state change made with that cookie must send. A 401 means the credentials were not accepted. After too many refused attempts for one account or from one address, sign-in answers 429 with Retry-After, even with the right password: wait that long and retry. Programs authenticate with an API key instead.",
         "operationId": "login",
         "tags": [
           "Authentication"
@@ -2297,7 +2297,7 @@
     "/organizations/{organization}/indexes/{index}/objects:batch": {
       "post": {
         "summary": "Store a batch of documents",
-        "description": "Stores up to 2,048 documents. Each document is stored on its own: a document whose precondition\nfails is not stored, the others are, and the result of each document says which happened. Retrying\nwith the same Idempotency-Key returns the same results and stores any document an interrupted\nattempt did not reach. Batch content is text carried as JSON strings, so every document stored this\nway is searchable. Store binary content, or a document over 16 MiB, with the\nsingle-document endpoint. The body may be sent with `Content-Encoding: gzip`; the service decodes it\nbefore applying the limits below, and answers any other content encoding with 415\n`unsupported_content_encoding`.\n",
+        "description": "Stores up to 2,048 documents. Each document is stored on its own: a document whose precondition\nfails is not stored, the others are, and the result of each document says which happened. Retrying\nwith the same Idempotency-Key returns the same results and stores any document an interrupted\nattempt did not reach. Batch content is text carried as JSON strings, so every document stored this\nway is searchable. Store binary content, or a document over 16 MiB, with the\nsingle-document endpoint. The body may be sent with `Content-Encoding: gzip`; the service decodes it\nbefore applying the limits below, and answers any other content encoding with 415\n`unsupported_content_encoding`. The body, after decoding, is at most 128 MiB; a larger one is\nrefused with 413 `request_too_large`. More than 2,048 documents, 16 MiB of combined content, or one\nline over 64 MiB is refused with 413 `batch_too_large`.\nA document the service refuses, such as one whose metadata is over its limits, fails the whole batch\nbefore any document is stored: the 400 names that document in an `invalid_document` detail, and the\nclient fixes it and sends the batch again.\n",
         "operationId": "putObjects",
         "tags": [
           "Objects"
@@ -2363,7 +2363,7 @@
     "/organizations/{organization}/indexes/{index}/objects:delete": {
       "post": {
         "summary": "Delete a batch of documents",
-        "description": "Deletes up to 2,048 documents. Each document is deleted on its own: a document that does not\nexist or whose precondition fails is not deleted, the others are, and the result of each document\nsays which happened. Retrying with the same Idempotency-Key returns the same results.\n",
+        "description": "Deletes up to 2,048 documents. Each document is deleted on its own: a document that does not\nexist or whose precondition fails is not deleted, the others are, and the result of each document\nsays which happened. Retrying with the same Idempotency-Key returns the same results. The body is\nat most 128 MiB; a larger one is refused with 413 `request_too_large`.\n",
         "operationId": "deleteObjects",
         "tags": [
           "Objects"
@@ -2750,7 +2750,7 @@
     },
     "responses": {
       "Error": {
-        "description": "The request failed. A 429 carries Retry-After; the index is busy absorbing recent writes or is out of request capacity, and clients must slow down and retry after the interval. A 403 with code `organization_suspended` refuses every operation on a suspended organization's members, indexes, documents and searches; reading the organization itself still answers and reports `suspended`, and the client should contact support.",
+        "description": "The request failed. A 429 carries Retry-After; the index is busy absorbing recent writes or is out of request capacity, and clients must slow down and retry after the interval. A 403 with code `organization_suspended` refuses every operation on a suspended organization's members, indexes, documents and searches; reading the organization itself still answers and reports `suspended`, and the client should contact support. A 413 with code `request_too_large` refuses a request body over its limit, which is 1 MiB, or 128 MiB for a batch of documents to store or delete; send fewer or smaller items.",
         "headers": {
           "X-Request-Id": {
             "$ref": "#/components/headers/RequestID"
@@ -2875,7 +2875,7 @@
         }
       },
       "ErrorDetail": {
-        "description": "One piece of information about an error. `type` names what it is and which `metadata` keys it carries;\nclients ignore types they do not know. `missing_permission`: the API key lacks the permission\n`metadata.permission` names. `agent_missing_permission`: the agent lacks the permission\n`metadata.permission` names; one of its managers can grant it.\n",
+        "description": "One piece of information about an error. `type` names what it is and which `metadata` keys it carries;\nclients ignore types they do not know. `missing_permission`: the API key lacks the permission\n`metadata.permission` names. `agent_missing_permission`: the agent lacks the permission\n`metadata.permission` names; one of its managers can grant it. `invalid_document`: a batch was refused for\none of its documents. `metadata.index` is the document's 0-based position in the request, `metadata.key` its key\nwhen the key is valid, and `metadata.limit` is `metadata_bytes` when its metadata is over 64 KiB.\n",
         "type": "object",
         "required": [
           "type",
@@ -4773,13 +4773,16 @@
             "maxLength": 1024
           },
           "metadata": {
-            "description": "The document's metadata as a JSON object, at most 64 fields. Optional.",
+            "description": "The document's metadata as a JSON object: at most 64 fields and 64 KiB as JSON. Optional.",
             "$ref": "#/components/schemas/Metadata"
           },
           "content": {
             "type": "string",
             "format": "binary",
             "description": "The document bytes, at most 1 GiB. Valid UTF-8 of at most 100 MiB is searchable; other content is stored without being searchable."
+          },
+          "search_from": {
+            "$ref": "#/components/schemas/SearchFrom"
           }
         }
       },
@@ -4802,7 +4805,7 @@
             "description": "The document text. A batch carries text only, so every document it stores is searchable."
           },
           "metadata": {
-            "description": "The document's metadata, at most 64 fields. Optional.",
+            "description": "The document's metadata: at most 64 fields and 64 KiB as JSON. Optional; null is the same as leaving it out.",
             "$ref": "#/components/schemas/Metadata"
           },
           "if_match": {
@@ -4813,8 +4816,20 @@
             "description": "Set to `*` to store the document only if no document has this key yet; otherwise its result has the error `precondition_failed`.",
             "type": "string",
             "const": "*"
+          },
+          "search_from": {
+            "$ref": "#/components/schemas/SearchFrom"
           }
         }
+      },
+      "SearchFrom": {
+        "description": "Where a search starts matching the document. `start` (the default) searches every line.\n`frontmatter` starts after a leading frontmatter block: a first line of `---` and a closing line of\n`---` or `...`, ending within the first 64 KiB and followed by at least one more line. A document\nwithout such a block is searched whole. The document is stored and returned unchanged, and results\nreport its own line numbers; the lines before the start never match. Optional.\n",
+        "type": "string",
+        "enum": [
+          "start",
+          "frontmatter"
+        ],
+        "default": "start"
       },
       "DeleteObjectRecord": {
         "description": "One document of a batch to delete.",
@@ -4900,7 +4915,8 @@
           "content_bytes",
           "metadata",
           "updated_at",
-          "searchable"
+          "searchable",
+          "search_from_line"
         ],
         "properties": {
           "key": {
@@ -4928,6 +4944,11 @@
           "searchable": {
             "type": "boolean",
             "description": "Whether a search can match this document. False for content that is not valid UTF-8 or is over 100 MiB; such a document is stored and served but never returned by a query."
+          },
+          "search_from_line": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The first line a search can match: 1 unless the document was stored with `search_from: frontmatter` and has a frontmatter block, and 0 when it is not searchable."
           }
         }
       },
