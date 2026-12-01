@@ -44,6 +44,9 @@ type app struct {
 	// means defaultUploadConcurrency. compression holds the upload's
 	// --compress mode for the transport.
 	uploadConcurrency int
+	// frontmatter is the --frontmatter setting of the upload or sync running,
+	// or nil when it is off.
+	frontmatter *frontmatterConfig
 	// jsonOutput is the --json flag of upload and sync: report each refused
 	// document and, last, the totals as JSON lines on stdout.
 	jsonOutput  bool

@@ -4839,15 +4839,20 @@ func (s *DocumentSummary) encodeFields(e *jx.Encoder) {
 		e.FieldStart("searchable")
 		e.Bool(s.Searchable)
 	}
+	{
+		e.FieldStart("search_from_line")
+		e.Int(s.SearchFromLine)
+	}
 }
 
-var jsonFieldsNameOfDocumentSummary = [6]string{
+var jsonFieldsNameOfDocumentSummary = [7]string{
 	0: "key",
 	1: "revision",
 	2: "content_bytes",
 	3: "metadata",
 	4: "updated_at",
 	5: "searchable",
+	6: "search_from_line",
 }
 
 // Decode decodes DocumentSummary from json.
@@ -4929,6 +4934,18 @@ func (s *DocumentSummary) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"searchable\"")
 			}
+		case "search_from_line":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Int()
+				s.SearchFromLine = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"search_from_line\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -4939,7 +4956,7 @@ func (s *DocumentSummary) Decode(d *jx.Decoder) error {
 	// Validate required fields.
 	var failures []validate.FieldError
 	for i, mask := range [1]uint8{
-		0b00111111,
+		0b01111111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

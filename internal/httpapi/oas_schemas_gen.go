@@ -1938,6 +1938,9 @@ type DocumentSummary struct {
 	// Whether a search can match this document. False for content that is not valid UTF-8 or is over 100
 	// MiB; such a document is stored and served but never returned by a query.
 	Searchable bool `json:"searchable"`
+	// The first line a search can match: 1 unless the document was stored with `search_from: frontmatter`
+	// and has a frontmatter block, and 0 when it is not searchable.
+	SearchFromLine int `json:"search_from_line"`
 }
 
 // GetKey returns the value of Key.
@@ -1970,6 +1973,11 @@ func (s *DocumentSummary) GetSearchable() bool {
 	return s.Searchable
 }
 
+// GetSearchFromLine returns the value of SearchFromLine.
+func (s *DocumentSummary) GetSearchFromLine() int {
+	return s.SearchFromLine
+}
+
 // SetKey sets the value of Key.
 func (s *DocumentSummary) SetKey(val string) {
 	s.Key = val
@@ -1998,6 +2006,11 @@ func (s *DocumentSummary) SetUpdatedAt(val time.Time) {
 // SetSearchable sets the value of Searchable.
 func (s *DocumentSummary) SetSearchable(val bool) {
 	s.Searchable = val
+}
+
+// SetSearchFromLine sets the value of SearchFromLine.
+func (s *DocumentSummary) SetSearchFromLine(val int) {
+	s.SearchFromLine = val
 }
 
 // A failed request. `code` says what went wrong and is stable; branch on it, not on the message.
@@ -2056,7 +2069,10 @@ func (s *Error) SetDetails(val []ErrorDetail) {
 // One piece of information about an error. `type` names what it is and which `metadata` keys it
 // carries; clients ignore types they do not know. `missing_permission`: the API key lacks the
 // permission `metadata.permission` names. `agent_missing_permission`: the agent lacks the permission
-// `metadata.permission` names; one of its managers can grant it.
+// `metadata.permission` names; one of its managers can grant it. `invalid_document`: a batch was
+// refused for one of its documents. `metadata.index` is the document's 0-based position in the
+// request, `metadata.key` its key when the key is valid, and `metadata.limit` is `metadata_bytes` when
+// its metadata is over 64 KiB.
 // Ref: #/components/schemas/ErrorDetail
 type ErrorDetail struct {
 	// What the detail is, such as `missing_permission`.
@@ -4650,6 +4666,52 @@ func (o OptRole) Or(d Role) Role {
 	return d
 }
 
+// NewOptSearchFrom returns new OptSearchFrom with value set to v.
+func NewOptSearchFrom(v SearchFrom) OptSearchFrom {
+	return OptSearchFrom{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSearchFrom is optional SearchFrom.
+type OptSearchFrom struct {
+	Value SearchFrom
+	Set   bool
+}
+
+// IsSet returns true if OptSearchFrom was set.
+func (o OptSearchFrom) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSearchFrom) Reset() {
+	var v SearchFrom
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSearchFrom) SetTo(v SearchFrom) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSearchFrom) Get() (v SearchFrom, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSearchFrom) Or(d SearchFrom) SearchFrom {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptStaffRole returns new OptStaffRole with value set to v.
 func NewOptStaffRole(v StaffRole) OptStaffRole {
 	return OptStaffRole{
@@ -5267,11 +5329,12 @@ type PutDocumentFormMultipart struct {
 	// The document's key: a UTF-8, POSIX-style path of at most 1,024 bytes, with no empty, `.` or `..`
 	// components. Storing a key that exists replaces that document.
 	Key string `json:"key"`
-	// The document's metadata as a JSON object, at most 64 fields. Optional.
+	// The document's metadata as a JSON object: at most 64 fields and 64 KiB as JSON. Optional.
 	Metadata OptMetadata `json:"metadata"`
 	// The document bytes, at most 1 GiB. Valid UTF-8 of at most 100 MiB is searchable; other content is
 	// stored without being searchable.
-	Content ht.MultipartFile `json:"content"`
+	Content    ht.MultipartFile `json:"content"`
+	SearchFrom OptSearchFrom    `json:"search_from"`
 }
 
 // GetKey returns the value of Key.
@@ -5289,6 +5352,11 @@ func (s *PutDocumentFormMultipart) GetContent() ht.MultipartFile {
 	return s.Content
 }
 
+// GetSearchFrom returns the value of SearchFrom.
+func (s *PutDocumentFormMultipart) GetSearchFrom() OptSearchFrom {
+	return s.SearchFrom
+}
+
 // SetKey sets the value of Key.
 func (s *PutDocumentFormMultipart) SetKey(val string) {
 	s.Key = val
@@ -5302,6 +5370,11 @@ func (s *PutDocumentFormMultipart) SetMetadata(val OptMetadata) {
 // SetContent sets the value of Content.
 func (s *PutDocumentFormMultipart) SetContent(val ht.MultipartFile) {
 	s.Content = val
+}
+
+// SetSearchFrom sets the value of SearchFrom.
+func (s *PutDocumentFormMultipart) SetSearchFrom(val OptSearchFrom) {
+	s.SearchFrom = val
 }
 
 // One PutObjectRecord JSON value per line; at most 2,048 records and 16 MiB of combined object
@@ -5807,6 +5880,53 @@ func (s *Role) UnmarshalText(data []byte) error {
 		return nil
 	case RoleReader:
 		*s = RoleReader
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Where a search starts matching the document. `start` (the default) searches every line.
+// `frontmatter` starts after a leading frontmatter block: a first line of `---` and a closing line of
+// `---` or `...`, ending within the first 64 KiB and followed by at least one more line. A document
+// without such a block is searched whole. The document is stored and returned unchanged, and results
+// report its own line numbers; the lines before the start never match. Optional.
+// Ref: #/components/schemas/SearchFrom
+type SearchFrom string
+
+const (
+	SearchFromStart       SearchFrom = "start"
+	SearchFromFrontmatter SearchFrom = "frontmatter"
+)
+
+// AllValues returns all SearchFrom values.
+func (SearchFrom) AllValues() []SearchFrom {
+	return []SearchFrom{
+		SearchFromStart,
+		SearchFromFrontmatter,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s SearchFrom) MarshalText() ([]byte, error) {
+	switch s {
+	case SearchFromStart:
+		return []byte(s), nil
+	case SearchFromFrontmatter:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *SearchFrom) UnmarshalText(data []byte) error {
+	switch SearchFrom(data) {
+	case SearchFromStart:
+		*s = SearchFromStart
+		return nil
+	case SearchFromFrontmatter:
+		*s = SearchFromFrontmatter
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)

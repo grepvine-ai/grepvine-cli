@@ -963,6 +963,9 @@ type fakeService struct {
 	// metadata holds what each stored document was described with, so a
 	// listing reports it the way the service does.
 	metadata map[string]httpapi.TaggedMetadata
+	// frontmatter holds the keys stored with search_from: frontmatter, so a
+	// listing reports the line their search starts at.
+	frontmatter map[string]bool
 	// refuse names the keys whose writes the stack reports as not applied, as
 	// the service does for a document whose precondition failed; a batch
 	// applies every other document it holds.
@@ -1149,6 +1152,15 @@ func (*fakeService) HandleCookieAuth(ctx context.Context, _ httpapi.OperationNam
 	return ctx, ogenerrors.ErrSkipServerSecurity
 }
 
+// setSearchFrom records the search_from a document was stored with. The
+// caller holds the lock.
+func (s *fakeService) setSearchFrom(key, searchFrom string) {
+	if s.frontmatter == nil {
+		s.frontmatter = map[string]bool{}
+	}
+	s.frontmatter[key] = searchFrom == string(httpapi.SearchFromFrontmatter)
+}
+
 func (s *fakeService) PutObjects(_ context.Context, request httpapi.PutObjectsReq, params httpapi.PutObjectsParams) (httpapi.PutObjectsRes, error) {
 	scanner := bufio.NewScanner(request.Data)
 	results := make([]httpapi.MutationResult, 0)
@@ -1172,6 +1184,7 @@ func (s *fakeService) PutObjects(_ context.Context, request httpapi.PutObjectsRe
 				s.metadata = map[string]httpapi.TaggedMetadata{}
 			}
 			s.metadata[record.Key] = taggedMetadata(record.Metadata)
+			s.setSearchFrom(record.Key, record.SearchFrom)
 			s.putKeys = append(s.putKeys, record.Key)
 			s.writes++
 		}
@@ -1250,8 +1263,15 @@ func (s *fakeService) ListDocuments(_ context.Context, params httpapi.ListDocume
 		if metadata == nil {
 			metadata = httpapi.TaggedMetadata{}
 		}
+		searchFromLine := 1
+		if s.frontmatter[key] {
+			if _, line, ok := frontmatterBlock([]byte(content)); ok {
+				searchFromLine = line
+			}
+		}
 		documents = append(documents, httpapi.DocumentSummary{
 			Key: key, Revision: "r1", ContentBytes: len(content), Metadata: metadata, UpdatedAt: time.Unix(0, 0).UTC(), Searchable: true,
+			SearchFromLine: searchFromLine,
 		})
 	}
 	prefixes := make([]string, 0, len(common))
@@ -1289,6 +1309,7 @@ func (s *fakeService) PutDocument(_ context.Context, request *httpapi.PutDocumen
 		}
 		s.metadata[request.Key] = taggedMetadata(fields)
 	}
+	s.setSearchFrom(request.Key, string(request.SearchFrom.Or(httpapi.SearchFromStart)))
 	s.writes++
 	return &httpapi.MutationResult{Key: request.Key, Revision: httpapi.NewOptString("r-put")}, nil
 }
@@ -2021,7 +2042,7 @@ func TestProgressDoesNotExtrapolateAStoppedRate(t *testing.T) {
 
 func TestSearchAndListJSON(t *testing.T) {
 	const result = `{"key":"a.txt","revision":"r1","line_number":1,"last_line_number":1,"line_start_offset":0,"line_end_offset":5,"text_start_offset":0,"text_line_number":1,"text":"hello","matches":[],"text_truncated":false,"matches_truncated":false}`
-	const document = `{"key":"a.txt","revision":"r1","content_bytes":5,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true}`
+	const document = `{"key":"a.txt","revision":"r1","content_bytes":5,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true,"search_from_line":1}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.URL.Path, "/query") {
@@ -2105,8 +2126,8 @@ func TestSearchJSONNoMatchContextAndMaxResults(t *testing.T) {
 }
 
 func TestListJSONAcrossPages(t *testing.T) {
-	const first = `{"key":"a.txt","revision":"r1","content_bytes":1,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true}`
-	const second = `{"key":"z/b.txt","revision":"r2","content_bytes":2,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true}`
+	const first = `{"key":"a.txt","revision":"r1","content_bytes":1,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true,"search_from_line":1}`
+	const second = `{"key":"z/b.txt","revision":"r2","content_bytes":2,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true,"search_from_line":1}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Query().Get("page") == "p2" {
