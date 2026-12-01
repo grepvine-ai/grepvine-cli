@@ -1388,12 +1388,16 @@ func (s *Server) decodePutDocumentRequest(r *http.Request) (
 		_ = form
 
 		var request PutDocumentFormMultipart
+		request.setDefaults()
 		defined := func(name string) bool {
 			switch name {
 			case "key":
 				// Form parameter.
 				return true
 			case "metadata":
+				// Form parameter.
+				return true
+			case "search_from":
 				// Form parameter.
 				return true
 			case "content":
@@ -1489,6 +1493,53 @@ func (s *Server) decodePutDocumentRequest(r *http.Request) (
 				}
 				if err := func() error {
 					if value, ok := request.Metadata.Get(); ok {
+						if err := func() error {
+							if err := value.Validate(); err != nil {
+								return err
+							}
+							return nil
+						}(); err != nil {
+							return err
+						}
+					}
+					return nil
+				}(); err != nil {
+					return req, rawBody, close, errors.Wrap(err, "validate")
+				}
+			}
+		}
+		{
+			cfg := uri.QueryParameterDecodingConfig{
+				Name:    "search_from",
+				Style:   uri.QueryStyleForm,
+				Explode: true,
+			}
+			if err := q.HasParam(cfg); err == nil {
+				if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+					var requestDotSearchFromVal SearchFrom
+					if err := func() error {
+						val, err := d.DecodeValue()
+						if err != nil {
+							return err
+						}
+
+						c, err := conv.ToString(val)
+						if err != nil {
+							return err
+						}
+
+						requestDotSearchFromVal = SearchFrom(c)
+						return nil
+					}(); err != nil {
+						return err
+					}
+					request.SearchFrom.SetTo(requestDotSearchFromVal)
+					return nil
+				}); err != nil {
+					return req, rawBody, close, errors.Wrap(err, "decode \"search_from\"")
+				}
+				if err := func() error {
+					if value, ok := request.SearchFrom.Get(); ok {
 						if err := func() error {
 							if err := value.Validate(); err != nil {
 								return err

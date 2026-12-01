@@ -1251,7 +1251,7 @@ func (s *fakeService) ListDocuments(_ context.Context, params httpapi.ListDocume
 			metadata = httpapi.TaggedMetadata{}
 		}
 		documents = append(documents, httpapi.DocumentSummary{
-			Key: key, Revision: "r1", ContentBytes: len(content), Metadata: metadata, UpdatedAt: time.Unix(0, 0).UTC(), Searchable: true,
+			Key: key, Revision: "r1", ContentBytes: len(content), Metadata: metadata, UpdatedAt: time.Unix(0, 0).UTC(), Searchable: true, SearchFromLine: 1,
 		})
 	}
 	prefixes := make([]string, 0, len(common))
@@ -2021,7 +2021,7 @@ func TestProgressDoesNotExtrapolateAStoppedRate(t *testing.T) {
 
 func TestSearchAndListJSON(t *testing.T) {
 	const result = `{"key":"a.txt","revision":"r1","line_number":1,"last_line_number":1,"line_start_offset":0,"line_end_offset":5,"text_start_offset":0,"text_line_number":1,"text":"hello","matches":[],"text_truncated":false,"matches_truncated":false}`
-	const document = `{"key":"a.txt","revision":"r1","content_bytes":5,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true}`
+	const document = `{"key":"a.txt","revision":"r1","content_bytes":5,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true,"search_from_line":1}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.URL.Path, "/query") {
@@ -2105,8 +2105,8 @@ func TestSearchJSONNoMatchContextAndMaxResults(t *testing.T) {
 }
 
 func TestListJSONAcrossPages(t *testing.T) {
-	const first = `{"key":"a.txt","revision":"r1","content_bytes":1,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true}`
-	const second = `{"key":"z/b.txt","revision":"r2","content_bytes":2,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true}`
+	const first = `{"key":"a.txt","revision":"r1","content_bytes":1,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true,"search_from_line":1}`
+	const second = `{"key":"z/b.txt","revision":"r2","content_bytes":2,"metadata":{},"updated_at":"2026-03-04T05:06:07Z","searchable":true,"search_from_line":1}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Query().Get("page") == "p2" {
