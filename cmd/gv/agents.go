@@ -201,10 +201,14 @@ func (f *ceilingFlags) indexScope() httpapi.IndexScope {
 // check refuses flags that ask for two different sets of indexes.
 func (f *ceilingFlags) check() error {
 	set := 0
-	for _, on := range []bool{len(f.indexes) > 0, f.allIndexes, f.noIndexes} {
-		if on {
-			set++
-		}
+	if len(f.indexes) > 0 {
+		set++
+	}
+	if f.allIndexes {
+		set++
+	}
+	if f.noIndexes {
+		set++
 	}
 	if set > 1 {
 		return errors.New("use only one of --index, --all-indexes and --no-indexes")
