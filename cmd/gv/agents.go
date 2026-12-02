@@ -167,11 +167,13 @@ type ceilingFlags struct {
 	permissions []string
 	indexes     []string
 	allIndexes  bool
+	noIndexes   bool
 }
 
 func (f *ceilingFlags) register(command *cobra.Command) {
 	command.Flags().StringSliceVar(&f.permissions, "permission", nil, "search, read, write, create_index or manage_index; repeatable")
 	command.Flags().StringSliceVar(&f.indexes, "index", nil, "an index the agent reaches, repeatable (default: every index, including ones created later)")
+	command.Flags().BoolVar(&f.noIndexes, "no-indexes", false, "let the agent reach no index until you give it some")
 }
 
 func (f *ceilingFlags) agentPermissions() (httpapi.AgentPermissions, error) {
@@ -187,13 +189,35 @@ func (f *ceilingFlags) agentPermissions() (httpapi.AgentPermissions, error) {
 	return permissions, nil
 }
 
+// indexScope is the ceiling's indexes: nil for every index, an empty list
+// for none.
 func (f *ceilingFlags) indexScope() httpapi.IndexScope {
-	if len(f.indexes) == 0 {
+	if !f.noIndexes && len(f.indexes) == 0 {
 		return nil
 	}
-	scope := make(httpapi.IndexScope, 0, len(f.indexes))
-	for _, index := range f.indexes {
-		scope = append(scope, httpapi.IndexName(index))
+	return indexScope(f.indexes)
+}
+
+// check refuses flags that ask for two different sets of indexes.
+func (f *ceilingFlags) check() error {
+	set := 0
+	for _, on := range []bool{len(f.indexes) > 0, f.allIndexes, f.noIndexes} {
+		if on {
+			set++
+		}
+	}
+	if set > 1 {
+		return errors.New("use only one of --index, --all-indexes and --no-indexes")
+	}
+	return nil
+}
+
+// indexScope lists names as an index scope; no names is an empty list, which
+// reaches no index.
+func indexScope(names []string) httpapi.IndexScope {
+	scope := make(httpapi.IndexScope, 0, len(names))
+	for _, name := range names {
+		scope = append(scope, httpapi.IndexName(name))
 	}
 	return scope
 }
@@ -211,7 +235,7 @@ func (f *ceilingFlags) merge(command *cobra.Command, current httpapi.AgentCeilin
 	switch {
 	case f.allIndexes:
 		current.Indexes = nil
-	case command.Flags().Changed("index"):
+	case f.noIndexes, command.Flags().Changed("index"):
 		current.Indexes = f.indexScope()
 	}
 	return current, nil
@@ -231,6 +255,9 @@ indexes cannot have create_index.`,
 		RunE: func(command *cobra.Command, args []string) error {
 			organization, name, err := a.parseReference(args[0], "agent")
 			if err != nil {
+				return err
+			}
+			if err := ceiling.check(); err != nil {
 				return err
 			}
 			permissions, err := ceiling.agentPermissions()
@@ -267,20 +294,22 @@ func newAgentUpdateCommand(a *app) *cobra.Command {
 		Use:   "update ORGANIZATION/AGENT",
 		Short: "Change an agent's description or ceiling",
 		Long: `Change an agent's description or ceiling. --permission replaces its
-permissions and --index its indexes; what you leave out is kept. A ceiling
+permissions, and --index, --all-indexes or --no-indexes its indexes; what you
+leave out is kept. A ceiling
 must stay within your own permissions and within every manager's role.
 
 Saving an agent marked "needs review" clears the mark, even with no change.`,
 		Example: `  gv agent update acme/ci --permission search --permission read --permission write
-  gv agent update acme/ci --all-indexes`,
+  gv agent update acme/ci --all-indexes
+  gv agent update acme/ci --no-indexes`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			organization, name, err := a.parseReference(args[0], "agent")
 			if err != nil {
 				return err
 			}
-			if ceiling.allIndexes && command.Flags().Changed("index") {
-				return errors.New("use either --index or --all-indexes, not both")
+			if err := ceiling.check(); err != nil {
+				return err
 			}
 			client, _, _, err := a.client(true)
 			if err != nil {
@@ -485,7 +514,8 @@ func joinPermissions(permissions []httpapi.Permission) string {
 	return strings.Join(names, ", ")
 }
 
-// describeIndexes names the indexes of a scope; no list means every index.
+// describeIndexes names the indexes of a scope; no list means every index,
+// and an empty list none.
 func describeIndexes(indexes httpapi.IndexScope) string {
 	if indexes == nil {
 		return "all indexes"
@@ -494,7 +524,7 @@ func describeIndexes(indexes httpapi.IndexScope) string {
 	for _, index := range indexes {
 		names = append(names, string(index))
 	}
-	return orNone(strings.Join(names, ", "))
+	return orDefault(strings.Join(names, ", "), "no indexes")
 }
 
 func lastUsed(at httpapi.OptDateTime) string {

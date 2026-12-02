@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -22,6 +23,7 @@ type scopeFlags struct {
 	organization string
 	agent        string
 	indexes      []string
+	noIndexes    bool
 	permissions  []string
 	expires      string
 }
@@ -30,6 +32,7 @@ func (f *scopeFlags) register(command *cobra.Command) {
 	command.Flags().StringVar(&f.organization, "org", "", "the one organization the key reaches (default: all of yours)")
 	command.Flags().StringVar(&f.agent, "agent", "", "an agent of --org the key acts as: it does what both you and the agent may do")
 	command.Flags().StringSliceVar(&f.indexes, "index", nil, "an index the key reaches, repeatable; needs --org (default: all indexes)")
+	command.Flags().BoolVar(&f.noIndexes, "no-indexes", false, "reach no index, only the organization; needs --org")
 	command.Flags().StringSliceVar(&f.permissions, "permission", nil, "search, read, write, create_index, manage_index, or with --org manage_members, manage_organization and manage_agents; repeatable (default: search and read)")
 	command.Flags().StringVar(&f.expires, "expires", "", "when the key expires: a number of days such as 30d, a date such as 2027-01-31, or never (default: 90 days, at most a year)")
 }
@@ -49,15 +52,18 @@ func (f *scopeFlags) request(name string, now time.Time) (*httpapi.DeviceAuthori
 		}
 		request.Agent = httpapi.NewOptName(httpapi.Name(f.agent))
 	}
-	if len(f.indexes) > 0 {
+	if f.noIndexes && len(f.indexes) > 0 {
+		return nil, errors.New("use either --index or --no-indexes, not both")
+	}
+	if f.noIndexes || len(f.indexes) > 0 {
 		if f.organization == "" {
-			return nil, fmt.Errorf("--index needs --org: index names belong to one organization")
+			flag := "--index"
+			if f.noIndexes {
+				flag = "--no-indexes"
+			}
+			return nil, fmt.Errorf("%s needs --org: index names belong to one organization", flag)
 		}
-		names := make([]httpapi.IndexName, 0, len(f.indexes))
-		for _, index := range f.indexes {
-			names = append(names, httpapi.IndexName(index))
-		}
-		request.Indexes = names
+		request.Indexes = indexScope(f.indexes)
 	}
 	// The service has no default permissions; gv's are search and read.
 	permissions := f.permissions
@@ -119,14 +125,7 @@ func describeKeyScope(key *httpapi.DeviceToken) string {
 	if agent, ok := key.Agent.Get(); ok {
 		where = fmt.Sprintf("as agent %s of %s", agent, where)
 	}
-	which := "all indexes"
-	if indexes != nil {
-		names := make([]string, 0, len(indexes))
-		for _, name := range indexes {
-			names = append(names, string(name))
-		}
-		which = strings.Join(names, ", ")
-	}
+	which := describeIndexes(indexes)
 	granted := make([]string, 0, len(permissions))
 	for _, permission := range permissions {
 		granted = append(granted, string(permission))

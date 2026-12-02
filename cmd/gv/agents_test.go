@@ -59,6 +59,19 @@ func TestAgentCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectRequests(t, s, "GET /organizations/acme/agents/ci-bot", `PATCH /organizations/acme/agents/ci-bot {"ceiling":{"permissions":["search","read"]}}`)
+	// --no-indexes sends an empty list, which reaches no index.
+	if _, _, err := execute("", "agent", "update", "acme/ci-bot", "--no-indexes"); err != nil {
+		t.Fatal(err)
+	}
+	expectRequests(t, s, "GET /organizations/acme/agents/ci-bot", `PATCH /organizations/acme/agents/ci-bot {"ceiling":{"indexes":[],"permissions":["search","read"]}}`)
+	if _, _, err := execute("", "agent", "create", "acme/ci-bot", "--permission", "search", "--no-indexes"); err != nil {
+		t.Fatal(err)
+	}
+	expectRequests(t, s, `POST /organizations/acme/agents {"name":"ci-bot","indexes":[],"permissions":["search"]}`)
+	if _, _, err := execute("", "agent", "update", "acme/ci-bot", "--no-indexes", "--index", "docs"); err == nil || !strings.Contains(err.Error(), "only one of") {
+		t.Fatalf("--no-indexes with --index: %v", err)
+	}
+	expectRequests(t, s)
 
 	if _, _, err := execute("", "agent", "disable", "acme/ci-bot"); err != nil {
 		t.Fatal(err)
