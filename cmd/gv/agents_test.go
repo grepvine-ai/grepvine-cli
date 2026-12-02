@@ -395,3 +395,18 @@ func TestAgentTokenRefused(t *testing.T) {
 	}
 	_ = response.Body.Close()
 }
+
+// An agent with an empty index list reaches no index: the table says so and
+// --json keeps the empty list, apart from a missing list, which is every index.
+func TestAgentNoIndexes(t *testing.T) {
+	agent := strings.Replace(ciAgent, `"indexes":["docs"]`, `"indexes":[]`, 1)
+	_, _, execute := newAdminServer(t, map[string]adminResponse{"GET /organizations/acme/agents/ci-bot": {200, agent}})
+	stdout, _, err := execute("", "agent", "info", "acme/ci-bot")
+	if err != nil || !strings.Contains(stdout, "no indexes") {
+		t.Fatalf("agent info = %q, %v", stdout, err)
+	}
+	stdout, _, err = execute("", "agent", "info", "acme/ci-bot", "--json")
+	if err != nil || !strings.Contains(stdout, `"indexes":[]`) {
+		t.Fatalf("agent info --json = %q, %v", stdout, err)
+	}
+}

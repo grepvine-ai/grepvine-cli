@@ -16,7 +16,7 @@ import (
 )
 
 // scopeFlags are what a new API key asks to reach: one organization or all of
-// them, some of its indexes or all, a set of permissions, and an expiry. What
+// them, some of its indexes, all or none, a set of permissions, and an expiry. What
 // a flag leaves out, the person approving the key in the browser sees and may
 // change.
 type scopeFlags struct {
@@ -61,7 +61,7 @@ func (f *scopeFlags) request(name string, now time.Time) (*httpapi.DeviceAuthori
 			if f.noIndexes {
 				flag = "--no-indexes"
 			}
-			return nil, fmt.Errorf("%s needs --org: index names belong to one organization", flag)
+			return nil, fmt.Errorf("%s needs --org: a list of indexes belongs to one organization", flag)
 		}
 		request.Indexes = indexScope(f.indexes)
 	}
