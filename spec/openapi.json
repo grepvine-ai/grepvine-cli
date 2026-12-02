@@ -181,7 +181,7 @@
     "/auth/usernames/{name}": {
       "get": {
         "summary": "Check whether a username is available",
-        "description": "Reports whether an account can register this username now. Accounts and organizations share one namespace, so a name either one holds, in any case, is taken. The answer can change before the name is registered.",
+        "description": "Reports whether an account can register this username now. Accounts and organizations share one namespace, so a name either one holds, in any case, is taken. The answer can change before the name is registered. After too many checks from one address, this answers 429 with Retry-After: wait that long and retry, or let registration decide.",
         "operationId": "getUsernameAvailability",
         "tags": [
           "Authentication"
@@ -362,7 +362,7 @@
     "/device/authorizations": {
       "post": {
         "summary": "Start device authorization",
-        "description": "Starts signing in a device, such as the command-line client, without entering a password on it. Show the user `user_code` and send them to `verification_uri` (or `verification_uri_complete`) to approve it in a signed-in browser, then poll for the API key with `device_code`. The authorization expires after `expires_in` seconds. A device may ask for a new secret of an agent instead of an API key, with `agent_secret` and none of the key's fields.",
+        "description": "Starts signing in a device, such as the command-line client, without entering a password on it. Show the user `user_code` and send them to `verification_uri` (or `verification_uri_complete`) to approve it in a signed-in browser, then poll for the API key with `device_code`. The authorization expires after `expires_in` seconds. A device may ask for a new secret of an agent instead of an API key, with `agent_secret` and none of the key's fields. After too many authorizations are started from one address, this answers 429 with Retry-After: wait that long and retry.",
         "operationId": "startDeviceAuthorization",
         "tags": [
           "Device login"
@@ -3661,7 +3661,7 @@
         }
       },
       "IndexScope": {
-        "description": "The indexes a key reaches, by name, in the key's one organization. Omitted for every index of its organizations, including indexes created later. A request names at least one; a key's list is empty once every index it named is deleted.",
+        "description": "The indexes a key reaches, by name, in the key's one organization. Omitted for every index of its organizations, including indexes created later. An empty list reaches no index. A request may send one, and a list becomes empty once every index it named is deleted.",
         "type": "array",
         "uniqueItems": true,
         "items": {
@@ -4915,8 +4915,7 @@
           "content_bytes",
           "metadata",
           "updated_at",
-          "searchable",
-          "search_from_line"
+          "searchable"
         ],
         "properties": {
           "key": {
@@ -4947,8 +4946,8 @@
           },
           "search_from_line": {
             "type": "integer",
-            "minimum": 0,
-            "description": "The first line a search can match: 1 unless the document was stored with `search_from: frontmatter` and has a frontmatter block, and 0 when it is not searchable."
+            "minimum": 2,
+            "description": "The first line a search can match, present only when the document was stored with `search_from: frontmatter` and its search starts after its frontmatter block. Absent, search starts at line 1."
           }
         }
       },
