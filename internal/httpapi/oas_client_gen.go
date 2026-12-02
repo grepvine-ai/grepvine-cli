@@ -150,7 +150,8 @@ type Invoker interface {
 	//
 	// Deletes up to 2,048 documents. Each document is deleted on its own: a document that does not exist
 	// or whose precondition fails is not deleted, the others are, and the result of each document says
-	// which happened. Retrying with the same Idempotency-Key returns the same results.
+	// which happened. Retrying with the same Idempotency-Key returns the same results. The body is at most
+	// 128 MiB; a larger one is refused with 413 `request_too_large`.
 	//
 	// POST /organizations/{organization}/indexes/{index}/objects:delete
 	DeleteObjects(ctx context.Context, request *DeleteObjectsRequest, params DeleteObjectsParams) (*MutationBatchResult, error)
@@ -239,7 +240,8 @@ type Invoker interface {
 	//
 	// Reports whether an account can register this username now. Accounts and organizations share one
 	// namespace, so a name either one holds, in any case, is taken. The answer can change before the name
-	// is registered.
+	// is registered. After too many checks from one address, this answers 429 with Retry-After: wait that
+	// long and retry, or let registration decide.
 	//
 	// GET /auth/usernames/{name}
 	GetUsernameAvailability(ctx context.Context, params GetUsernameAvailabilityParams) (*UsernameAvailability, error)
@@ -301,8 +303,9 @@ type Invoker interface {
 	//
 	// Signs in with a username or email address and a password, and starts a browser session: the response
 	// sets the session cookie and returns, in X-Csrf-Token, the token every state change made with that
-	// cookie must send. A 401 means the credentials were not accepted. Programs authenticate with an API
-	// key instead.
+	// cookie must send. A 401 means the credentials were not accepted. After too many refused attempts for
+	// one account or from one address, sign-in answers 429 with Retry-After, even with the right password:
+	// wait that long and retry. Programs authenticate with an API key instead.
 	//
 	// POST /auth/login
 	Login(ctx context.Context, request *LoginRequest) (LoginRes, error)
@@ -350,6 +353,11 @@ type Invoker interface {
 	// way is searchable. Store binary content, or a document over 16 MiB, with the single-document
 	// endpoint. The body may be sent with `Content-Encoding: gzip`; the service decodes it before applying
 	// the limits below, and answers any other content encoding with 415 `unsupported_content_encoding`.
+	// The body, after decoding, is at most 128 MiB; a larger one is refused with 413 `request_too_large`.
+	// More than 2,048 documents, 16 MiB of combined content, or one line over 64 MiB is refused with 413
+	// `batch_too_large`. A document the service refuses, such as one whose metadata is over its limits,
+	// fails the whole batch before any document is stored: the 400 names that document in an
+	// `invalid_document` detail, and the client fixes it and sends the batch again.
 	//
 	// POST /organizations/{organization}/indexes/{index}/objects:batch
 	PutObjects(ctx context.Context, request PutObjectsReq, params PutObjectsParams) (PutObjectsRes, error)
@@ -416,7 +424,8 @@ type Invoker interface {
 	// the user `user_code` and send them to `verification_uri` (or `verification_uri_complete`) to approve
 	// it in a signed-in browser, then poll for the API key with `device_code`. The authorization expires
 	// after `expires_in` seconds. A device may ask for a new secret of an agent instead of an API key,
-	// with `agent_secret` and none of the key's fields.
+	// with `agent_secret` and none of the key's fields. After too many authorizations are started from one
+	// address, this answers 429 with Retry-After: wait that long and retry.
 	//
 	// POST /device/authorizations
 	StartDeviceAuthorization(ctx context.Context, request *DeviceAuthorizationRequest) (*DeviceAuthorization, error)
@@ -2880,7 +2889,8 @@ func (c *Client) sendDeleteIndex(ctx context.Context, params DeleteIndexParams) 
 //
 // Deletes up to 2,048 documents. Each document is deleted on its own: a document that does not exist
 // or whose precondition fails is not deleted, the others are, and the result of each document says
-// which happened. Retrying with the same Idempotency-Key returns the same results.
+// which happened. Retrying with the same Idempotency-Key returns the same results. The body is at most
+// 128 MiB; a larger one is refused with 413 `request_too_large`.
 //
 // POST /organizations/{organization}/indexes/{index}/objects:delete
 func (c *Client) DeleteObjects(ctx context.Context, request *DeleteObjectsRequest, params DeleteObjectsParams) (*MutationBatchResult, error) {
@@ -4819,7 +4829,8 @@ func (c *Client) sendGetOrganizationUsage(ctx context.Context, params GetOrganiz
 //
 // Reports whether an account can register this username now. Accounts and organizations share one
 // namespace, so a name either one holds, in any case, is taken. The answer can change before the name
-// is registered.
+// is registered. After too many checks from one address, this answers 429 with Retry-After: wait that
+// long and retry, or let registration decide.
 //
 // GET /auth/usernames/{name}
 func (c *Client) GetUsernameAvailability(ctx context.Context, params GetUsernameAvailabilityParams) (*UsernameAvailability, error) {
@@ -6397,8 +6408,9 @@ func (c *Client) sendListOrganizations(ctx context.Context, params ListOrganizat
 //
 // Signs in with a username or email address and a password, and starts a browser session: the response
 // sets the session cookie and returns, in X-Csrf-Token, the token every state change made with that
-// cookie must send. A 401 means the credentials were not accepted. Programs authenticate with an API
-// key instead.
+// cookie must send. A 401 means the credentials were not accepted. After too many refused attempts for
+// one account or from one address, sign-in answers 429 with Retry-After, even with the right password:
+// wait that long and retry. Programs authenticate with an API key instead.
 //
 // POST /auth/login
 func (c *Client) Login(ctx context.Context, request *LoginRequest) (LoginRes, error) {
@@ -7109,6 +7121,11 @@ func (c *Client) sendPutDocument(ctx context.Context, request *PutDocumentFormMu
 // way is searchable. Store binary content, or a document over 16 MiB, with the single-document
 // endpoint. The body may be sent with `Content-Encoding: gzip`; the service decodes it before applying
 // the limits below, and answers any other content encoding with 415 `unsupported_content_encoding`.
+// The body, after decoding, is at most 128 MiB; a larger one is refused with 413 `request_too_large`.
+// More than 2,048 documents, 16 MiB of combined content, or one line over 64 MiB is refused with 413
+// `batch_too_large`. A document the service refuses, such as one whose metadata is over its limits,
+// fails the whole batch before any document is stored: the 400 names that document in an
+// `invalid_document` detail, and the client fixes it and sends the batch again.
 //
 // POST /organizations/{organization}/indexes/{index}/objects:batch
 func (c *Client) PutObjects(ctx context.Context, request PutObjectsReq, params PutObjectsParams) (PutObjectsRes, error) {
@@ -8560,7 +8577,8 @@ func (c *Client) sendRevokeConnection(ctx context.Context, params RevokeConnecti
 // the user `user_code` and send them to `verification_uri` (or `verification_uri_complete`) to approve
 // it in a signed-in browser, then poll for the API key with `device_code`. The authorization expires
 // after `expires_in` seconds. A device may ask for a new secret of an agent instead of an API key,
-// with `agent_secret` and none of the key's fields.
+// with `agent_secret` and none of the key's fields. After too many authorizations are started from one
+// address, this answers 429 with Retry-After: wait that long and retry.
 //
 // POST /device/authorizations
 func (c *Client) StartDeviceAuthorization(ctx context.Context, request *DeviceAuthorizationRequest) (*DeviceAuthorization, error) {

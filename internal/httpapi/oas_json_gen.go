@@ -4839,15 +4839,22 @@ func (s *DocumentSummary) encodeFields(e *jx.Encoder) {
 		e.FieldStart("searchable")
 		e.Bool(s.Searchable)
 	}
+	{
+		if s.SearchFromLine.Set {
+			e.FieldStart("search_from_line")
+			s.SearchFromLine.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfDocumentSummary = [6]string{
+var jsonFieldsNameOfDocumentSummary = [7]string{
 	0: "key",
 	1: "revision",
 	2: "content_bytes",
 	3: "metadata",
 	4: "updated_at",
 	5: "searchable",
+	6: "search_from_line",
 }
 
 // Decode decodes DocumentSummary from json.
@@ -4928,6 +4935,16 @@ func (s *DocumentSummary) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"searchable\"")
+			}
+		case "search_from_line":
+			if err := func() error {
+				s.SearchFromLine.Reset()
+				if err := s.SearchFromLine.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"search_from_line\"")
 			}
 		default:
 			return d.Skip()

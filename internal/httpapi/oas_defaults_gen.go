@@ -3,6 +3,14 @@
 package httpapi
 
 // setDefaults set default value of fields.
+func (s *PutDocumentFormMultipart) setDefaults() {
+	{
+		val := SearchFrom("start")
+		s.SearchFrom.SetTo(val)
+	}
+}
+
+// setDefaults set default value of fields.
 func (s *QueryRequest) setDefaults() {
 	{
 		val := QueryRequestMode("regex")
