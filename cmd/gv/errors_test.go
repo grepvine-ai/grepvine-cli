@@ -20,6 +20,7 @@ func TestResponseErrorSuggestsTheMissingPermission(t *testing.T) {
 	for permission, want := range map[string]string{
 		"write":          "gv login --permission write",
 		"manage_members": "gv login --org ORGANIZATION --permission manage_members",
+		"read_usage":     "gv login --org ORGANIZATION --permission read_usage",
 	} {
 		if got := responseError(refused(permission), httpapi.NewOptString("r1")).Error(); !strings.Contains(got, want) || !strings.Contains(got, "(forbidden; request r1)") {
 			t.Errorf("%s: %q, want it to contain %q", permission, got, want)

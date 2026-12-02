@@ -33,7 +33,7 @@ func (f *scopeFlags) register(command *cobra.Command) {
 	command.Flags().StringVar(&f.agent, "agent", "", "an agent of --org the key acts as: it does what both you and the agent may do")
 	command.Flags().StringSliceVar(&f.indexes, "index", nil, "an index the key reaches, repeatable; needs --org (default: all indexes)")
 	command.Flags().BoolVar(&f.noIndexes, "no-indexes", false, "reach no index, only the organization; needs --org")
-	command.Flags().StringSliceVar(&f.permissions, "permission", nil, "search, read, write, create_index, manage_index, or with --org manage_members, manage_organization and manage_agents; repeatable (default: search and read)")
+	command.Flags().StringSliceVar(&f.permissions, "permission", nil, "search, read, write, create_index, manage_index, or with --org manage_members, manage_organization, manage_agents and read_usage; repeatable (default: search and read)")
 	command.Flags().StringVar(&f.expires, "expires", "", "when the key expires: a number of days such as 30d, a date such as 2027-01-31, or never (default: 90 days, at most a year)")
 }
 
@@ -73,7 +73,7 @@ func (f *scopeFlags) request(name string, now time.Time) (*httpapi.DeviceAuthori
 	for _, permission := range permissions {
 		value := httpapi.Permission(permission)
 		if err := value.Validate(); err != nil {
-			return nil, fmt.Errorf("--permission %q is not one of search, read, write, create_index, manage_index, manage_members, manage_organization, manage_agents", permission)
+			return nil, fmt.Errorf("--permission %q is not one of search, read, write, create_index, manage_index, manage_members, manage_organization, manage_agents, read_usage", permission)
 		}
 		request.Permissions = append(request.Permissions, value)
 	}

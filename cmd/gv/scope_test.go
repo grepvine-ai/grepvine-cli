@@ -39,6 +39,9 @@ func TestExpiresNever(t *testing.T) {
 	if got := fmt.Sprint(request.Permissions); got != "[search read]" {
 		t.Fatalf("default permissions = %s, want search and read", got)
 	}
+	if _, err := (&scopeFlags{organization: "acme", permissions: []string{"read_usage"}}).request("ci", now); err != nil {
+		t.Fatalf("--permission read_usage: %v", err)
+	}
 }
 
 // --agent needs --org, and a key acting as an agent says so.
