@@ -39,6 +39,9 @@ func TestExpiresNever(t *testing.T) {
 	if got := fmt.Sprint(request.Permissions); got != "[search read]" {
 		t.Fatalf("default permissions = %s, want search and read", got)
 	}
+	if _, err := (&scopeFlags{organization: "acme", permissions: []string{"read_usage"}}).request("ci", now); err != nil {
+		t.Fatalf("--permission read_usage: %v", err)
+	}
 }
 
 // --agent needs --org, and a key acting as an agent says so.
@@ -55,6 +58,40 @@ func TestAgentScope(t *testing.T) {
 	}
 	key := &httpapi.DeviceToken{Organization: httpapi.NewOptName("acme"), Agent: httpapi.NewOptName("ci"), Permissions: []httpapi.Permission{"search"}}
 	if got := describeKeyScope(key); got != "as agent ci of acme · all indexes · search · never expires" {
+		t.Fatalf("describeKeyScope = %q", got)
+	}
+}
+
+// --no-indexes sends an empty list, which reaches no index; no flag sends
+// none, which reaches every index.
+func TestNoIndexes(t *testing.T) {
+	if _, err := (&scopeFlags{noIndexes: true}).request("ci", time.Now()); err == nil || !strings.Contains(err.Error(), "--no-indexes needs --org") {
+		t.Fatalf("--no-indexes without --org: %v", err)
+	}
+	if _, err := (&scopeFlags{organization: "acme", noIndexes: true, indexes: []string{"docs"}}).request("ci", time.Now()); err == nil {
+		t.Fatal("--no-indexes with --index: no error")
+	}
+	for _, c := range []struct {
+		flags scopeFlags
+		want  string
+	}{
+		{scopeFlags{organization: "acme", noIndexes: true}, `"indexes":[]`},
+		{scopeFlags{organization: "acme"}, ""},
+	} {
+		request, err := c.flags.request("ci", time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := request.MarshalJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(body), `"indexes"`); got != (c.want != "") || !strings.Contains(string(body), c.want) {
+			t.Fatalf("request = %s, want %q", body, c.want)
+		}
+	}
+	key := &httpapi.DeviceToken{Organization: httpapi.NewOptName("acme"), Indexes: httpapi.IndexScope{}, Permissions: []httpapi.Permission{"search"}}
+	if got := describeKeyScope(key); got != "acme · no indexes · search · never expires" {
 		t.Fatalf("describeKeyScope = %q", got)
 	}
 }

@@ -59,6 +59,19 @@ func TestAgentCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectRequests(t, s, "GET /organizations/acme/agents/ci-bot", `PATCH /organizations/acme/agents/ci-bot {"ceiling":{"permissions":["search","read"]}}`)
+	// --no-indexes sends an empty list, which reaches no index.
+	if _, _, err := execute("", "agent", "update", "acme/ci-bot", "--no-indexes"); err != nil {
+		t.Fatal(err)
+	}
+	expectRequests(t, s, "GET /organizations/acme/agents/ci-bot", `PATCH /organizations/acme/agents/ci-bot {"ceiling":{"indexes":[],"permissions":["search","read"]}}`)
+	if _, _, err := execute("", "agent", "create", "acme/ci-bot", "--permission", "search", "--no-indexes"); err != nil {
+		t.Fatal(err)
+	}
+	expectRequests(t, s, `POST /organizations/acme/agents {"name":"ci-bot","indexes":[],"permissions":["search"]}`)
+	if _, _, err := execute("", "agent", "update", "acme/ci-bot", "--no-indexes", "--index", "docs"); err == nil || !strings.Contains(err.Error(), "only one of") {
+		t.Fatalf("--no-indexes with --index: %v", err)
+	}
+	expectRequests(t, s)
 
 	if _, _, err := execute("", "agent", "disable", "acme/ci-bot"); err != nil {
 		t.Fatal(err)
@@ -381,4 +394,19 @@ func TestAgentTokenRefused(t *testing.T) {
 		t.Fatalf("a body that cannot be sent again was retried: %v, %v, %q", response, err, seen)
 	}
 	_ = response.Body.Close()
+}
+
+// An agent with an empty index list reaches no index: the table says so and
+// --json keeps the empty list, apart from a missing list, which is every index.
+func TestAgentNoIndexes(t *testing.T) {
+	agent := strings.Replace(ciAgent, `"indexes":["docs"]`, `"indexes":[]`, 1)
+	_, _, execute := newAdminServer(t, map[string]adminResponse{"GET /organizations/acme/agents/ci-bot": {200, agent}})
+	stdout, _, err := execute("", "agent", "info", "acme/ci-bot")
+	if err != nil || !strings.Contains(stdout, "no indexes") {
+		t.Fatalf("agent info = %q, %v", stdout, err)
+	}
+	stdout, _, err = execute("", "agent", "info", "acme/ci-bot", "--json")
+	if err != nil || !strings.Contains(stdout, `"indexes":[]`) {
+		t.Fatalf("agent info --json = %q, %v", stdout, err)
+	}
 }

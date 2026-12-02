@@ -516,7 +516,8 @@ func responseErrorHint(response httpapi.Error, requestID httpapi.OptString, hint
 // and ask for it, with the others the work needs.
 func permissionHint(permission string) string {
 	organization := ""
-	if permission == "manage_members" || permission == "manage_organization" || permission == "manage_agents" {
+	switch permission {
+	case "manage_members", "manage_organization", "manage_agents", "read_usage":
 		organization = "--org ORGANIZATION "
 	}
 	return fmt.Sprintf("Sign in for a key that has it: gv login %s--permission %s (repeat --permission for each one you need)", organization, permission)

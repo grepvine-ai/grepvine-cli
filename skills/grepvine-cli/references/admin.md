@@ -32,6 +32,7 @@ gv agent ls ORGANIZATION --json
 gv agent info ORGANIZATION/AGENT --json
 gv agent create ORGANIZATION/AGENT --permission search --permission read --index INDEX
 gv agent update ORGANIZATION/AGENT --permission search
+gv agent update ORGANIZATION/AGENT --no-indexes   # --index INDEX for some, --all-indexes for every one
 gv agent disable ORGANIZATION/AGENT
 gv agent enable ORGANIZATION/AGENT
 gv agent manager add ORGANIZATION/AGENT USER
@@ -55,7 +56,7 @@ A job uses the secret through `GREPVINE_AGENT_SECRET`. Treat it like an API key:
 gv key create NAME --org ORGANIZATION --index INDEX --permission search --expires 30d   # prints the new key once; --expires never for no expiry
 ```
 
-`gv key create` asks for the key in a browser, like `gv login`, so the user must be present to approve it; without flags it asks to search and read every index for 90 days. A key reaches only what it was approved for and never more than the user's role. Listing and revoking keys happen in the console, not in `gv`.
+`gv key create` asks for the key in a browser, like `gv login`, so the user must be present to approve it; without flags it asks to search and read every index for 90 days. `--no-indexes` (with `--org`) asks for a key that reaches no index. A key reaches only what it was approved for and never more than the user's role. Listing and revoking keys happen in the console, not in `gv`.
 
 `gv key create` prints a secret. Create one only when the user asks, and hand it to them as-is: don't save it to a file, repeat it in a summary or commit it. `gv login` creates a key for the device it runs on; `gv logout` removes the saved key.
 
