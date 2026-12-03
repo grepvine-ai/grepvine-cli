@@ -35,8 +35,8 @@ func newKeyCreateCommand(a *app) *cobra.Command {
 "gv key create ci > ci.key" saves it. The key is shown only once.
 
 You approve the key in a browser, where you see what it asks for and may change
-it. Without flags it asks to search and read every index of every organization
-you belong to, for 90 days. A key never does more than your role allows.`,
+it. Without flags it asks to search, read, write and manage every index of
+every organization you belong to, and to create indexes, for 90 days. A key never does more than your role allows.`,
 		Example: `  gv key create ci --org acme --index docs --permission search --permission read --expires 30d > ci.key`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {

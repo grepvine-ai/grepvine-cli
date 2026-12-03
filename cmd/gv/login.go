@@ -23,8 +23,9 @@ func newLoginCommand(a *app) *cobra.Command {
 		Short: "Authorize this device in a browser",
 		Long: `Authorize this device in a browser and save the API key it receives.
 
-The key asks for what the flags say; without them it asks to search and read
-every index of every organization you belong to, for 90 days. You see the
+The key asks for what the flags say; without them it asks to search, read, write and
+manage every index of every organization you belong to, and to create indexes,
+for 90 days. You see the
 request in the browser and may change it before you approve it. A key never
 does more than your role allows.
 
