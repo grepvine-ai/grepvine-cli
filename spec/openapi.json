@@ -2042,6 +2042,9 @@
         "summary": "Store one document",
         "description": "Stores one document of at most 1 GiB. Content that is valid UTF-8 and at most 100 MiB is\nsearchable. Any other content, such as an image or a larger file, is stored, listed, and served\nby the document endpoints but is never matched by a search. The `searchable` field of a listing\nreports which applies.\n",
         "operationId": "putDocument",
+        "x-limits": {
+          "max_content_bytes": 1073741824
+        },
         "tags": [
           "Objects"
         ],
@@ -2299,6 +2302,10 @@
         "summary": "Store a batch of documents",
         "description": "Stores up to 2,048 documents. Each document is stored on its own: a document whose precondition\nfails is not stored, the others are, and the result of each document says which happened. Retrying\nwith the same Idempotency-Key returns the same results and stores any document an interrupted\nattempt did not reach. Batch content is text carried as JSON strings, so every document stored this\nway is searchable. Store binary content, or a document over 16 MiB, with the\nsingle-document endpoint. The body may be sent with `Content-Encoding: gzip`; the service decodes it\nbefore applying the limits below, and answers any other content encoding with 415\n`unsupported_content_encoding`. The body, after decoding, is at most 128 MiB; a larger one is\nrefused with 413 `request_too_large`. More than 2,048 documents, 16 MiB of combined content, or one\nline over 64 MiB is refused with 413 `batch_too_large`.\nA document the service refuses, such as one whose metadata is over its limits, fails the whole batch\nbefore any document is stored: the 400 names that document in an `invalid_document` detail, and the\nclient fixes it and sends the batch again.\n",
         "operationId": "putObjects",
+        "x-limits": {
+          "max_documents": 2048,
+          "max_content_bytes": 16777216
+        },
         "tags": [
           "Objects"
         ],
@@ -2365,6 +2372,9 @@
         "summary": "Delete a batch of documents",
         "description": "Deletes up to 2,048 documents. Each document is deleted on its own: a document that does not\nexist or whose precondition fails is not deleted, the others are, and the result of each document\nsays which happened. Retrying with the same Idempotency-Key returns the same results. The body is\nat most 128 MiB; a larger one is refused with 413 `request_too_large`.\n",
         "operationId": "deleteObjects",
+        "x-limits": {
+          "max_documents": 2048
+        },
         "tags": [
           "Objects"
         ],
