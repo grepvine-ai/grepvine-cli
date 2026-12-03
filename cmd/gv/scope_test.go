@@ -36,8 +36,12 @@ func TestExpiresNever(t *testing.T) {
 	if at, ok := request.ExpiresAt.Get(); !ok || !at.Equal(now.AddDate(0, 0, 90)) {
 		t.Fatalf("default expiry = %v, want 90 days", request.ExpiresAt)
 	}
-	if got := fmt.Sprint(request.Permissions); got != "[search read]" {
-		t.Fatalf("default permissions = %s, want search and read", got)
+	if got := fmt.Sprint(request.Permissions); got != "[search read write create_index manage_index]" {
+		t.Fatalf("default permissions = %s, want search, read, write, create_index and manage_index", got)
+	}
+	// A list of indexes cannot carry create_index, so the default leaves it out.
+	if request, err = (&scopeFlags{organization: "acme", indexes: []string{"docs"}}).request("ci", now); err != nil || fmt.Sprint(request.Permissions) != "[search read write manage_index]" {
+		t.Fatalf("default permissions with --index = %v, %v", request, err)
 	}
 	if _, err := (&scopeFlags{organization: "acme", permissions: []string{"read_usage"}}).request("ci", now); err != nil {
 		t.Fatalf("--permission read_usage: %v", err)

@@ -6,6 +6,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,7 +34,7 @@ func (f *scopeFlags) register(command *cobra.Command) {
 	command.Flags().StringVar(&f.agent, "agent", "", "an agent of --org the key acts as: it does what both you and the agent may do")
 	command.Flags().StringSliceVar(&f.indexes, "index", nil, "an index the key reaches, repeatable; needs --org (default: all indexes)")
 	command.Flags().BoolVar(&f.noIndexes, "no-indexes", false, "reach no index, only the organization; needs --org")
-	command.Flags().StringSliceVar(&f.permissions, "permission", nil, "search, read, write, create_index, manage_index, or with --org manage_members, manage_organization, manage_agents and read_usage; repeatable (default: search and read)")
+	command.Flags().StringSliceVar(&f.permissions, "permission", nil, "search, read, write, create_index, manage_index, or with --org manage_members, manage_organization, manage_agents and read_usage; repeatable (default: search, read, write, create_index and manage_index)")
 	command.Flags().StringVar(&f.expires, "expires", "", "when the key expires: a number of days such as 30d, a date such as 2027-01-31, or never (default: 90 days, at most a year)")
 }
 
@@ -65,10 +66,15 @@ func (f *scopeFlags) request(name string, now time.Time) (*httpapi.DeviceAuthori
 		}
 		request.Indexes = indexScope(f.indexes)
 	}
-	// The service has no default permissions; gv's are search and read.
+	// The service has no default permissions; gv's are every index
+	// permission, so a first sign-in is enough to start. A key limited to a
+	// list of indexes cannot create one, so it asks for the rest.
 	permissions := f.permissions
 	if len(permissions) == 0 {
-		permissions = []string{"search", "read"}
+		permissions = []string{"search", "read", "write", "create_index", "manage_index"}
+		if request.Indexes != nil {
+			permissions = slices.DeleteFunc(permissions, func(p string) bool { return p == "create_index" })
+		}
 	}
 	for _, permission := range permissions {
 		value := httpapi.Permission(permission)
