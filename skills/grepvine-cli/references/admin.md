@@ -69,4 +69,4 @@ gv config set organization ORGANIZATION     # the default organization
 gv config unset organization
 ```
 
-Settings live in `~/.grepvine/config.yaml`, or the file given with `--config` or `GREPVINE_CONFIG`. The environment variables `GREPVINE_API_KEY`, `GREPVINE_AGENT_SECRET`, `GREPVINE_API_ENDPOINT` and `GREPVINE_ORGANIZATION` override the file. Don't read or edit the file directly, and don't print the API key or agent secret.
+Settings live in `~/.config/grepvine/gv.yaml` (under `$XDG_CONFIG_HOME` when it is set), or the file given with `--config` or `GREPVINE_CONFIG`. The environment variables `GREPVINE_API_KEY`, `GREPVINE_AGENT_SECRET`, `GREPVINE_API_ENDPOINT` and `GREPVINE_ORGANIZATION` override the file. Don't read or edit the file directly, and don't print the API key or agent secret.

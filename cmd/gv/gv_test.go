@@ -75,7 +75,7 @@ func testApp(t *testing.T, endpoint string) (*app, *bytes.Buffer, *bytes.Buffer)
 			}
 			return ""
 		},
-		configPath: filepath.Join(t.TempDir(), ".grepvine", "config.yaml"),
+		configPath: filepath.Join(t.TempDir(), "grepvine", "gv.yaml"),
 		httpClient: http.DefaultClient,
 		open:       func(string) error { return nil },
 		sleep:      func(context.Context, time.Duration) error { return nil },
@@ -2146,6 +2146,22 @@ func TestConfigFileFromEnvironment(t *testing.T) {
 	a.configPath = ""
 	if path, _ := a.resolvedConfigPath(); path != envPath {
 		t.Fatalf("GREPVINE_CONFIG ignored, got %s", path)
+	}
+	xdg := t.TempDir()
+	a.getenv = func(name string) string {
+		if name == "XDG_CONFIG_HOME" {
+			return xdg
+		}
+		return ""
+	}
+	if path, _ := a.resolvedConfigPath(); path != filepath.Join(xdg, "grepvine", "gv.yaml") {
+		t.Fatalf("XDG_CONFIG_HOME ignored, got %s", path)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	a.getenv = func(string) string { return "" }
+	if path, _ := a.resolvedConfigPath(); path != filepath.Join(home, ".config", "grepvine", "gv.yaml") {
+		t.Fatalf("default path = %s", path)
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -28,6 +29,9 @@ type config struct {
 // file sets a setting.
 var configDefaults = config{Endpoint: defaultEndpoint}
 
+// resolvedConfigPath returns the configuration file: --config, else
+// $GREPVINE_CONFIG, else gv.yaml in the grepvine directory under
+// $XDG_CONFIG_HOME or ~/.config.
 func (a *app) resolvedConfigPath() (string, error) {
 	if a.configPath != "" {
 		return a.configPath, nil
@@ -35,11 +39,14 @@ func (a *app) resolvedConfigPath() (string, error) {
 	if path := a.getenv("GREPVINE_CONFIG"); path != "" {
 		return path, nil
 	}
+	if xdg := strings.TrimSpace(a.getenv("XDG_CONFIG_HOME")); xdg != "" {
+		return filepath.Join(xdg, "grepvine", "gv.yaml"), nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("find home directory: %w", err)
 	}
-	return filepath.Join(home, ".grepvine", "config.yaml"), nil
+	return filepath.Join(home, ".config", "grepvine", "gv.yaml"), nil
 }
 
 func (a *app) loadConfig() (config, string, error) {
