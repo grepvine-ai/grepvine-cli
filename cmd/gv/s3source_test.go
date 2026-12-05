@@ -250,7 +250,7 @@ func newUploadRecorder(t *testing.T) (*uploadRecorder, *httptest.Server) {
 func s3TestApp(t *testing.T, endpoint string, bucket *fakeS3) (*app, *bytes.Buffer) {
 	t.Helper()
 	a, _, stderr := testApp(t, endpoint)
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	a.openS3 = func(context.Context, string) (s3API, error) { return bucket, nil }

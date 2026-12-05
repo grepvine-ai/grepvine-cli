@@ -27,6 +27,9 @@ type app struct {
 	stdin      io.Reader
 	getenv     func(string) string
 	configPath string
+	// profile is the --profile flag: the profile of the configuration file
+	// gv uses.
+	profile    string
 	httpClient *http.Client
 	// isTTY reports whether stderr is a terminal, which decides whether a
 	// progress line is drawn. stdoutTTY decides how search results are laid
@@ -113,7 +116,8 @@ func newRootCommand(a *app) *cobra.Command {
 	root.SetIn(a.stdin)
 	root.SetOut(a.stdout)
 	root.SetErr(a.stderr)
-	root.PersistentFlags().StringVar(&a.configPath, "config", a.configPath, "configuration file (default $GREPVINE_CONFIG, then $XDG_CONFIG_HOME/grepvine/gv.yaml or ~/.config/grepvine/gv.yaml)")
+	root.PersistentFlags().StringVar(&a.configPath, "config", a.configPath, "configuration file (default $XDG_CONFIG_HOME/grepvine/gv.yaml, else ~/.config/grepvine/gv.yaml)")
+	root.PersistentFlags().StringVar(&a.profile, "profile", a.profile, "profile of the configuration file to use (default $GREPVINE_PROFILE, then current_profile, then default)")
 	root.AddCommand(
 		newLoginCommand(a),
 		newLogoutCommand(a),

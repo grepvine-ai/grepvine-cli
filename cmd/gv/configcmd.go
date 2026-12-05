@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -135,15 +137,19 @@ func newConfigCommand(a *app) *cobra.Command {
 		Use:   "config",
 		Short: "Show and change the configuration file",
 		Long: `Show and change the configuration file: the file passed with --config, else
-$GREPVINE_CONFIG, else $XDG_CONFIG_HOME/grepvine/gv.yaml, else
-~/.config/grepvine/gv.yaml. Environment variables override the settings in
-the file.`,
+$XDG_CONFIG_HOME/grepvine/gv.yaml, else ~/.config/grepvine/gv.yaml. The file is
+optional: environment variables override its settings, and can stand in for it.
+
+The file holds named profiles, each with its own settings. gv uses the profile
+passed with --profile, else $GREPVINE_PROFILE, else the file's current profile
+(gv config profile use), else the profile named default.`,
 	}
 	command.AddCommand(
 		newConfigListCommand(a),
 		newConfigGetCommand(a),
 		newConfigSetCommand(a),
 		newConfigUnsetCommand(a),
+		newConfigProfileCommand(a),
 	)
 	return command
 }
@@ -155,12 +161,18 @@ func newConfigListCommand(a *app) *cobra.Command {
 		Short:   "Show every setting, its value and where the value comes from",
 		Args:    cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			cfg, _, err := a.loadConfig()
+			file, _, err := a.loadConfigFile()
 			if err != nil {
 				return err
 			}
+			profile, profileSource, err := a.selectedProfile(file)
+			if err != nil {
+				return err
+			}
+			cfg := file.Profiles[profile]
 			table := tabwriter.NewWriter(a.stdout, 0, 8, 2, ' ', 0)
 			fmt.Fprintln(table, "KEY\tVALUE\tSOURCE")
+			fmt.Fprintf(table, "profile\t%s\t%s\n", profile, profileSource)
 			for _, key := range configKeys {
 				value, source := a.configValue(key, cfg)
 				value = key.display(value)
@@ -230,12 +242,12 @@ value from standard input, which keeps an API key out of your shell history.`,
 			if err := key.validate(value); err != nil {
 				return err
 			}
-			cfg, path, err := a.loadConfig()
+			cfg, _, err := a.loadConfig()
 			if err != nil {
 				return err
 			}
 			key.field(&cfg).SetString(value)
-			if err := saveConfig(path, cfg); err != nil {
+			if err := a.saveConfig(cfg); err != nil {
 				return err
 			}
 			a.warnIfEnvironmentOverrides(key)
@@ -255,18 +267,125 @@ func newConfigUnsetCommand(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			cfg, path, err := a.loadConfig()
+			cfg, _, err := a.loadConfig()
 			if err != nil {
 				return err
 			}
 			key.field(&cfg).SetString("")
-			if err := saveConfig(path, cfg); err != nil {
+			if err := a.saveConfig(cfg); err != nil {
 				return err
 			}
 			a.warnIfEnvironmentOverrides(key)
 			return nil
 		},
 	}
+}
+
+func (a *app) completeProfile(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
+	if len(args) > 0 {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	file, _, err := a.loadConfigFile()
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	return slices.Sorted(maps.Keys(file.Profiles)), cobra.ShellCompDirectiveNoFileComp
+}
+
+func newConfigProfileCommand(a *app) *cobra.Command {
+	command := &cobra.Command{
+		Use:   "profile",
+		Short: "List, select and remove profiles of the configuration file",
+		Long: `List, select and remove profiles of the configuration file. Create a
+profile by saving a setting in it: gv login --profile NAME, or
+gv config set --profile NAME KEY VALUE.`,
+	}
+	command.AddCommand(
+		&cobra.Command{
+			Use:     "ls",
+			Aliases: []string{"list"},
+			Short:   "List the profiles; * marks the one gv uses",
+			Args:    cobra.NoArgs,
+			RunE: func(_ *cobra.Command, _ []string) error {
+				file, _, err := a.loadConfigFile()
+				if err != nil {
+					return err
+				}
+				selected, _, err := a.selectedProfile(file)
+				if err != nil {
+					return err
+				}
+				names := slices.Sorted(maps.Keys(file.Profiles))
+				if !slices.Contains(names, selected) {
+					names = append(names, selected)
+				}
+				table := tabwriter.NewWriter(a.stdout, 0, 8, 2, ' ', 0)
+				fmt.Fprintln(table, "\tPROFILE\tENDPOINT")
+				for _, name := range names {
+					marker := ""
+					if name == selected {
+						marker = "*"
+					}
+					endpoint := strings.TrimRight(file.Profiles[name].Endpoint, "/")
+					if endpoint == "" {
+						endpoint = defaultEndpoint
+					}
+					fmt.Fprintf(table, "%s\t%s\t%s\n", marker, name, endpoint)
+				}
+				return table.Flush()
+			},
+		},
+		&cobra.Command{
+			Use:               "use PROFILE",
+			Short:             "Make a profile the one gv uses when --profile and GREPVINE_PROFILE are not set",
+			Args:              cobra.ExactArgs(1),
+			ValidArgsFunction: a.completeProfile,
+			RunE: func(_ *cobra.Command, args []string) error {
+				file, path, err := a.loadConfigFile()
+				if err != nil {
+					return err
+				}
+				name := args[0]
+				if _, ok := file.Profiles[name]; !ok && name != defaultProfile {
+					return fmt.Errorf("no profile %q; create it with gv login --profile %s, or gv config set --profile %s KEY VALUE", name, name, name)
+				}
+				file.CurrentProfile = name
+				if name == defaultProfile {
+					file.CurrentProfile = ""
+				}
+				if err := writeConfigFile(path, file); err != nil {
+					return err
+				}
+				if a.getenv("GREPVINE_PROFILE") != "" {
+					fmt.Fprintln(a.stderr, "Note: GREPVINE_PROFILE is set and takes precedence.")
+				}
+				return nil
+			},
+		},
+		&cobra.Command{
+			Use:               "rm PROFILE",
+			Aliases:           []string{"remove"},
+			Short:             "Remove a profile and its settings",
+			Args:              cobra.ExactArgs(1),
+			ValidArgsFunction: a.completeProfile,
+			RunE: func(_ *cobra.Command, args []string) error {
+				file, path, err := a.loadConfigFile()
+				if err != nil {
+					return err
+				}
+				name := args[0]
+				if _, ok := file.Profiles[name]; !ok {
+					return fmt.Errorf("no profile %q", name)
+				}
+				delete(file.Profiles, name)
+				if file.CurrentProfile == name {
+					file.CurrentProfile = ""
+				}
+				return writeConfigFile(path, file)
+			},
+		},
+	)
+	return command
 }
 
 // warnIfEnvironmentOverrides tells the user when a change to the file has no

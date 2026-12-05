@@ -53,7 +53,7 @@ func newAdminServer(t *testing.T, responses map[string]adminResponse) (*adminSer
 	}))
 	t.Cleanup(server.Close)
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	execute := func(stdin string, args ...string) (string, string, error) {

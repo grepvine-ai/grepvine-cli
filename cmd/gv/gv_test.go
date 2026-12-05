@@ -85,7 +85,7 @@ func testApp(t *testing.T, endpoint string) (*app, *bytes.Buffer, *bytes.Buffer)
 
 func TestConfigPrecedenceAndPermissions(t *testing.T) {
 	a, _, _ := testApp(t, "https://environment.example/v1/")
-	if err := saveConfig(a.configPath, config{Endpoint: "https://config.example/v1", APIKey: "saved"}); err != nil {
+	if err := a.saveConfig(config{Endpoint: "https://config.example/v1", APIKey: "saved"}); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(a.configPath)
@@ -136,7 +136,7 @@ func TestDefaultOrganization(t *testing.T) {
 		return command.Execute()
 	}
 
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := execute("index", "info", "docs"); err == nil || !strings.Contains(err.Error(), "set a default organization") {
@@ -146,7 +146,7 @@ func TestDefaultOrganization(t *testing.T) {
 		t.Fatalf("ls without a default error = %v", err)
 	}
 
-	if err := saveConfig(a.configPath, config{APIKey: "test-key", Organization: "acme"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key", Organization: "acme"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := execute("index", "create", "docs"); err != nil {
@@ -194,7 +194,7 @@ func TestCLIAgainstInProcessService(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	source := filepath.Join(t.TempDir(), "café.txt")
@@ -247,7 +247,7 @@ func TestIndexCommandsListShowAndDescribe(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	execute := func(stdin string, args ...string) error {
@@ -373,7 +373,7 @@ func TestIndexCommandsKeepMixedCaseNames(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	execute := func(stdin string, args ...string) error {
@@ -426,7 +426,7 @@ func TestIndexRemoveConfirmsUnlessForced(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	execute := func(stdin string, args ...string) error {
@@ -513,7 +513,7 @@ func TestDeviceLoginCapturesEnvironmentEndpoint(t *testing.T) {
 	}))
 	defer server.Close()
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "old-key", Organization: "acme"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "old-key", Organization: "acme"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.login(t.Context(), &httpapi.DeviceAuthorizationRequest{APIKeyName: httpapi.NewOptString("gv")}); err != nil {
@@ -597,7 +597,7 @@ func TestRecursiveUploadPreservesNamesMetadataEmptyFilesAndRetries(t *testing.T)
 	}))
 	defer server.Close()
 	a, _, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.upload(t.Context(), "acme", "code", root, "archive/"); err != nil {
@@ -877,7 +877,7 @@ func TestSearchPaginationFlagsAndExitCodes(t *testing.T) {
 	}))
 	defer server.Close()
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -895,7 +895,7 @@ func TestSearchPaginationFlagsAndExitCodes(t *testing.T) {
 	}))
 	defer emptyServer.Close()
 	a, _, _ = testApp(t, emptyServer.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.search(t.Context(), "acme", "code", "missing", searchOptions{pageSize: 200}); err != nil {
@@ -1352,7 +1352,7 @@ func TestUploadSlowsDownOnTooManyRequestsWithoutFailing(t *testing.T) {
 		sleeps = append(sleeps, duration)
 		return nil
 	}
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.upload(t.Context(), "acme", "code", root, "archive/"); err != nil {
@@ -1397,7 +1397,7 @@ func TestSearchRetriesAfterTooManyRequests(t *testing.T) {
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
 	var slept time.Duration
 	a.sleep = func(_ context.Context, duration time.Duration) error { slept += duration; return nil }
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	matches, err := a.search(t.Context(), "acme", "code", "hello", searchOptions{pageSize: 50})
@@ -1543,7 +1543,7 @@ func TestUploadReportsThrottleOnTheStatusLineWithoutLogging(t *testing.T) {
 	a, _, stderr := testApp(t, server.URL+"/v1")
 	a.isTTY = true
 	a.sleep = func(context.Context, time.Duration) error { return nil }
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.upload(t.Context(), "acme", "code", root, ""); err != nil {
@@ -1647,7 +1647,7 @@ func TestSearchTerminalOutputGroupsAndHighlights(t *testing.T) {
 
 	newTerminalApp := func(env map[string]string) (*app, *bytes.Buffer) {
 		a, stdout, _ := testApp(t, server.URL+"/v1")
-		if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+		if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 			t.Fatal(err)
 		}
 		a.stdoutTTY = true
@@ -1697,7 +1697,7 @@ func TestSearchTerminalOutputGroupsAndHighlights(t *testing.T) {
 	// Off a terminal the layout stays one key:line:text per result; --color=always
 	// still colors it, for a pager.
 	a, stdout, _ = testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -1756,7 +1756,7 @@ func TestSearchPrintsContextLinesLikeGrep(t *testing.T) {
 	defer server.Close()
 
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -1789,7 +1789,7 @@ func TestSearchPrintsContextLinesLikeGrep(t *testing.T) {
 	// On a terminal the groups sit under their document heading and `--`
 	// separates only the groups within one document.
 	a, stdout, _ = testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	a.stdoutTTY = true
@@ -1805,7 +1805,7 @@ func TestSearchPrintsContextLinesLikeGrep(t *testing.T) {
 	// so scripts that parse key:line:text are unaffected.
 	requests = nil
 	a, stdout, _ = testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root = newRootCommand(a)
@@ -1915,7 +1915,7 @@ func TestUploadStoresBinaryAndLargeFilesThroughTheDocumentEndpoint(t *testing.T)
 	}))
 	defer server.Close()
 	a, _, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.upload(t.Context(), "acme", "docs", root, ""); err != nil {
@@ -1962,7 +1962,7 @@ func TestSearchPrintsMultilineResults(t *testing.T) {
 	defer server.Close()
 
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -1985,7 +1985,7 @@ func TestSearchPrintsMultilineResults(t *testing.T) {
 	}
 
 	a, stdout, _ = testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	a.stdoutTTY = true
@@ -2032,7 +2032,7 @@ func TestSearchAndListJSON(t *testing.T) {
 	}))
 	defer server.Close()
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -2073,7 +2073,7 @@ func TestSearchJSONNoMatchContextAndMaxResults(t *testing.T) {
 	}))
 	defer server.Close()
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -2117,7 +2117,7 @@ func TestListJSONAcrossPages(t *testing.T) {
 	}))
 	defer server.Close()
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -2130,23 +2130,9 @@ func TestListJSONAcrossPages(t *testing.T) {
 		t.Fatalf("list --json = %q, want %q", got, want)
 	}
 }
-func TestConfigFileFromEnvironment(t *testing.T) {
+func TestConfigFilePath(t *testing.T) {
 	a, _, _ := testApp(t, "")
 	flagPath := a.configPath
-	envPath := filepath.Join(t.TempDir(), "stage.yaml")
-	a.getenv = func(name string) string {
-		if name == "GREPVINE_CONFIG" {
-			return envPath
-		}
-		return ""
-	}
-	if path, _ := a.resolvedConfigPath(); path != flagPath {
-		t.Fatalf("--config should win, got %s", path)
-	}
-	a.configPath = ""
-	if path, _ := a.resolvedConfigPath(); path != envPath {
-		t.Fatalf("GREPVINE_CONFIG ignored, got %s", path)
-	}
 	xdg := t.TempDir()
 	a.getenv = func(name string) string {
 		if name == "XDG_CONFIG_HOME" {
@@ -2154,6 +2140,10 @@ func TestConfigFileFromEnvironment(t *testing.T) {
 		}
 		return ""
 	}
+	if path, _ := a.resolvedConfigPath(); path != flagPath {
+		t.Fatalf("--config should win, got %s", path)
+	}
+	a.configPath = ""
 	if path, _ := a.resolvedConfigPath(); path != filepath.Join(xdg, "grepvine", "gv.yaml") {
 		t.Fatalf("XDG_CONFIG_HOME ignored, got %s", path)
 	}
@@ -2162,6 +2152,90 @@ func TestConfigFileFromEnvironment(t *testing.T) {
 	a.getenv = func(string) string { return "" }
 	if path, _ := a.resolvedConfigPath(); path != filepath.Join(home, ".config", "grepvine", "gv.yaml") {
 		t.Fatalf("default path = %s", path)
+	}
+}
+
+// TestConfigProfiles saves settings in two profiles and selects between them
+// with --profile, GREPVINE_PROFILE and gv config profile use.
+func TestConfigProfiles(t *testing.T) {
+	a, stdout, _ := testApp(t, "")
+	env := map[string]string{}
+	a.getenv = func(name string) string { return env[name] }
+	execute := func(args ...string) error {
+		stdout.Reset()
+		a.profile = ""
+		command := newRootCommand(a)
+		command.SetArgs(args)
+		return command.Execute()
+	}
+	if err := execute("config", "set", "organization", "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute("config", "set", "--profile", "stage", "endpoint", "https://stage.example"); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute("config", "set", "--profile", "stage", "organization", "staging"); err != nil {
+		t.Fatal(err)
+	}
+	get := func(args ...string) string {
+		t.Helper()
+		if err := execute(append([]string{"config", "get", "organization"}, args...)...); err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(stdout.String())
+	}
+	if got := get(); got != "acme" {
+		t.Fatalf("default profile organization = %q", got)
+	}
+	if got := get("--profile", "stage"); got != "staging" {
+		t.Fatalf("--profile stage organization = %q", got)
+	}
+	env["GREPVINE_PROFILE"] = "stage"
+	if got := get(); got != "staging" {
+		t.Fatalf("GREPVINE_PROFILE organization = %q", got)
+	}
+	if got := get("--profile", "default"); got != "acme" {
+		t.Fatalf("--profile should win over GREPVINE_PROFILE, got %q", got)
+	}
+	delete(env, "GREPVINE_PROFILE")
+
+	if err := execute("config", "profile", "use", "missing"); err == nil {
+		t.Fatal("use of an unknown profile succeeded")
+	}
+	if err := execute("config", "profile", "use", "stage"); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(); got != "staging" {
+		t.Fatalf("current profile organization = %q", got)
+	}
+	if err := execute("config", "profile", "ls"); err != nil {
+		t.Fatal(err)
+	}
+	if got := stdout.String(); !strings.Contains(got, "*  stage    https://stage.example\n") || !strings.Contains(got, "   default  "+defaultEndpoint+"\n") {
+		t.Fatalf("profile ls = %q", got)
+	}
+	if err := execute("config", "ls"); err != nil {
+		t.Fatal(err)
+	}
+	if got := stdout.String(); !strings.Contains(got, "profile       stage") || !strings.Contains(got, "current_profile") {
+		t.Fatalf("config ls = %q", got)
+	}
+
+	if err := execute("config", "profile", "rm", "stage"); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(); got != "acme" {
+		t.Fatalf("after rm, organization = %q", got)
+	}
+	file, _, err := a.loadConfigFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.CurrentProfile != "" || len(file.Profiles) != 1 {
+		t.Fatalf("file after rm = %+v", file)
+	}
+	if err := execute("config", "get", "organization", "--profile", "bad/name"); err == nil || !strings.Contains(err.Error(), "may contain only") {
+		t.Fatalf("invalid profile name error = %v", err)
 	}
 }
 
@@ -2177,7 +2251,7 @@ func TestPutAndDeleteSeveralDocuments(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	execute := func(stdin string, args ...string) error {

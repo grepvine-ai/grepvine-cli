@@ -47,7 +47,7 @@ func startStack(t *testing.T, stack *fakeService) (*app, *bytes.Buffer, *bytes.B
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	return a, stdout, stderr

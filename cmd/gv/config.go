@@ -25,19 +25,25 @@ type config struct {
 	Organization string `yaml:"organization,omitempty" env:"GREPVINE_ORGANIZATION"`
 }
 
+// configFile is the configuration file: named profiles of settings and the
+// profile gv uses when --profile and GREPVINE_PROFILE are not set.
+type configFile struct {
+	CurrentProfile string            `yaml:"current_profile,omitempty"`
+	Profiles       map[string]config `yaml:"profiles,omitempty"`
+}
+
+// defaultProfile is the profile gv uses when nothing selects another.
+const defaultProfile = "default"
+
 // configDefaults holds the values used when neither the environment nor the
 // file sets a setting.
 var configDefaults = config{Endpoint: defaultEndpoint}
 
-// resolvedConfigPath returns the configuration file: --config, else
-// $GREPVINE_CONFIG, else gv.yaml in the grepvine directory under
-// $XDG_CONFIG_HOME or ~/.config.
+// resolvedConfigPath returns the configuration file: --config, else gv.yaml
+// in the grepvine directory under $XDG_CONFIG_HOME or ~/.config.
 func (a *app) resolvedConfigPath() (string, error) {
 	if a.configPath != "" {
 		return a.configPath, nil
-	}
-	if path := a.getenv("GREPVINE_CONFIG"); path != "" {
-		return path, nil
 	}
 	if xdg := strings.TrimSpace(a.getenv("XDG_CONFIG_HOME")); xdg != "" {
 		return filepath.Join(xdg, "grepvine", "gv.yaml"), nil
@@ -49,43 +55,128 @@ func (a *app) resolvedConfigPath() (string, error) {
 	return filepath.Join(home, ".config", "grepvine", "gv.yaml"), nil
 }
 
-func (a *app) loadConfig() (config, string, error) {
-	path, err := a.resolvedConfigPath()
-	if err != nil {
-		return config{}, "", err
+// selectedProfile returns the profile gv uses and what selects it:
+// --profile, else GREPVINE_PROFILE, else current_profile in the file, else
+// the default profile.
+func (a *app) selectedProfile(file configFile) (name, source string, err error) {
+	switch {
+	case a.profile != "":
+		name, source = a.profile, "--profile"
+	case a.getenv("GREPVINE_PROFILE") != "":
+		name, source = a.getenv("GREPVINE_PROFILE"), "GREPVINE_PROFILE"
+	case file.CurrentProfile != "":
+		name, source = file.CurrentProfile, "current_profile"
+	default:
+		return defaultProfile, "default", nil
 	}
+	if err := validateProfileName(name); err != nil {
+		return "", "", fmt.Errorf("%s: %w", source, err)
+	}
+	return name, source, nil
+}
+
+func validateProfileName(name string) error {
+	if name == "" {
+		return errors.New("profile name is empty")
+	}
+	for _, r := range name {
+		letterOrDigit := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
+		if !letterOrDigit && r != '-' && r != '_' && r != '.' {
+			return fmt.Errorf("profile name %q may contain only letters, digits, '-', '_' and '.'", name)
+		}
+	}
+	return nil
+}
+
+// readConfigFile reads the configuration file at path. A missing file is an
+// empty configuration.
+func readConfigFile(path string) (configFile, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return config{}, path, nil
+		return configFile{}, nil
 	}
 	if err != nil {
-		return config{}, path, fmt.Errorf("read configuration: %w", err)
+		return configFile{}, fmt.Errorf("read configuration: %w", err)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return config{}, path, fmt.Errorf("inspect configuration: %w", err)
+		return configFile{}, fmt.Errorf("inspect configuration: %w", err)
 	}
 	if info.Mode().Perm()&0o077 != 0 {
-		return config{}, path, fmt.Errorf("configuration %s must have mode 0600", path)
+		return configFile{}, fmt.Errorf("configuration %s must have mode 0600", path)
 	}
-	var cfg config
+	var file configFile
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
 	// An empty file is a valid, empty configuration.
-	if err := decoder.Decode(&cfg); err != nil && !errors.Is(err, io.EOF) {
-		return config{}, path, fmt.Errorf("parse configuration: %w", err)
+	if err := decoder.Decode(&file); err != nil && !errors.Is(err, io.EOF) {
+		return configFile{}, fmt.Errorf("parse configuration %s: %w", path, err)
 	}
-	return cfg, path, nil
+	for name := range file.Profiles {
+		if err := validateProfileName(name); err != nil {
+			return configFile{}, fmt.Errorf("configuration %s: %w", path, err)
+		}
+	}
+	return file, nil
 }
 
-func saveConfig(path string, cfg config) error {
+// loadConfigFile reads the configuration file and returns it with its path.
+func (a *app) loadConfigFile() (configFile, string, error) {
+	path, err := a.resolvedConfigPath()
+	if err != nil {
+		return configFile{}, "", err
+	}
+	file, err := readConfigFile(path)
+	return file, path, err
+}
+
+// loadConfig returns the settings of the selected profile and the file's
+// path. A profile the file does not define has no settings yet.
+func (a *app) loadConfig() (config, string, error) {
+	file, path, err := a.loadConfigFile()
+	if err != nil {
+		return config{}, path, err
+	}
+	name, _, err := a.selectedProfile(file)
+	if err != nil {
+		return config{}, path, err
+	}
+	return file.Profiles[name], path, nil
+}
+
+// saveConfig replaces the settings of the selected profile, keeping the
+// other profiles. A profile left with no settings is removed.
+func (a *app) saveConfig(cfg config) error {
+	file, path, err := a.loadConfigFile()
+	if err != nil {
+		return err
+	}
+	name, _, err := a.selectedProfile(file)
+	if err != nil {
+		return err
+	}
+	if file.Profiles == nil {
+		file.Profiles = map[string]config{}
+	}
+	if cfg == (config{}) {
+		delete(file.Profiles, name)
+	} else {
+		file.Profiles[name] = cfg
+	}
+	return writeConfigFile(path, file)
+}
+
+func writeConfigFile(path string, file configFile) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create configuration directory: %w", err)
 	}
-	data, err := yaml.Marshal(cfg) //nolint:gosec // the CLI stores its API key in its own 0600 configuration file by design
-	if err != nil {
+	var encoded bytes.Buffer
+	encoder := yaml.NewEncoder(&encoded)
+	encoder.SetIndent(2)
+	if err := encoder.Encode(file); err != nil {
 		return fmt.Errorf("encode configuration: %w", err)
 	}
+	data := encoded.Bytes()
 	temporary, err := os.CreateTemp(filepath.Dir(path), ".config-*")
 	if err != nil {
 		return fmt.Errorf("create configuration: %w", err)
