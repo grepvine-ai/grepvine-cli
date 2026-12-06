@@ -2243,8 +2243,13 @@ func TestConfigProfiles(t *testing.T) {
 		t.Fatalf("unknown GREPVINE_PROFILE error = %v", err)
 	}
 	delete(env, "GREPVINE_PROFILE")
-	if err := execute("config", "get", "organization", "--profile", "bad/name"); err == nil || !strings.Contains(err.Error(), "may contain only") {
-		t.Fatalf("invalid profile name error = %v", err)
+	for _, name := range []string{"bad/name", "dotted.name", "with space"} {
+		if err := execute("config", "get", "organization", "--profile", name); err == nil || !strings.Contains(err.Error(), "must be one or more letters, digits") {
+			t.Fatalf("invalid profile name %q error = %v", name, err)
+		}
+	}
+	if err := execute("config", "set", "--profile", "Prod_eu-1", "organization", "acme"); err != nil {
+		t.Fatalf("valid profile name: %v", err)
 	}
 }
 

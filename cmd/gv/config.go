@@ -11,6 +11,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -73,15 +74,13 @@ func (a *app) selectedProfile() (name, source string, err error) {
 	return name, source, nil
 }
 
+// profileNamePattern is what a profile name may be: letters, digits, '_'
+// and '-'.
+var profileNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
 func validateProfileName(name string) error {
-	if name == "" {
-		return errors.New("profile name is empty")
-	}
-	for _, r := range name {
-		letterOrDigit := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
-		if !letterOrDigit && r != '-' && r != '_' && r != '.' {
-			return fmt.Errorf("profile name %q may contain only letters, digits, '-', '_' and '.'", name)
-		}
+	if !profileNamePattern.MatchString(name) {
+		return fmt.Errorf("profile name %q must be one or more letters, digits, '_' or '-'", name)
 	}
 	return nil
 }
