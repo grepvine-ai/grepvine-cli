@@ -25,14 +25,13 @@ type config struct {
 	Organization string `yaml:"organization,omitempty" env:"GREPVINE_ORGANIZATION"`
 }
 
-// configFile is the configuration file: named profiles of settings and the
-// profile gv uses when --profile and GREPVINE_PROFILE are not set.
+// configFile is the configuration file: named profiles of settings.
 type configFile struct {
-	CurrentProfile string            `yaml:"current_profile,omitempty"`
-	Profiles       map[string]config `yaml:"profiles,omitempty"`
+	Profiles map[string]config `yaml:"profiles,omitempty"`
 }
 
-// defaultProfile is the profile gv uses when nothing selects another.
+// defaultProfile is the profile gv uses when neither --profile nor
+// GREPVINE_PROFILE names one.
 const defaultProfile = "default"
 
 // configDefaults holds the values used when neither the environment nor the
@@ -56,16 +55,13 @@ func (a *app) resolvedConfigPath() (string, error) {
 }
 
 // selectedProfile returns the profile gv uses and what selects it:
-// --profile, else GREPVINE_PROFILE, else current_profile in the file, else
-// the default profile.
-func (a *app) selectedProfile(file configFile) (name, source string, err error) {
+// --profile, else GREPVINE_PROFILE, else the default profile.
+func (a *app) selectedProfile() (name, source string, err error) {
 	switch {
 	case a.profile != "":
 		name, source = a.profile, "--profile"
 	case a.getenv("GREPVINE_PROFILE") != "":
 		name, source = a.getenv("GREPVINE_PROFILE"), "GREPVINE_PROFILE"
-	case file.CurrentProfile != "":
-		name, source = file.CurrentProfile, "current_profile"
 	default:
 		return defaultProfile, "default", nil
 	}
@@ -137,7 +133,7 @@ func (a *app) loadConfig() (config, string, error) {
 	if err != nil {
 		return config{}, path, err
 	}
-	name, _, err := a.selectedProfile(file)
+	name, _, err := a.selectedProfile()
 	if err != nil {
 		return config{}, path, err
 	}
@@ -151,7 +147,7 @@ func (a *app) saveConfig(cfg config) error {
 	if err != nil {
 		return err
 	}
-	name, _, err := a.selectedProfile(file)
+	name, _, err := a.selectedProfile()
 	if err != nil {
 		return err
 	}

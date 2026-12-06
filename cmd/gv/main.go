@@ -117,7 +117,7 @@ func newRootCommand(a *app) *cobra.Command {
 	root.SetOut(a.stdout)
 	root.SetErr(a.stderr)
 	root.PersistentFlags().StringVar(&a.configPath, "config", a.configPath, "configuration file (default $XDG_CONFIG_HOME/grepvine/gv.yaml, else ~/.config/grepvine/gv.yaml)")
-	root.PersistentFlags().StringVar(&a.profile, "profile", a.profile, "profile of the configuration file to use (default $GREPVINE_PROFILE, then current_profile, then default)")
+	root.PersistentFlags().StringVar(&a.profile, "profile", a.profile, "profile of the configuration file to use (default $GREPVINE_PROFILE, then default)")
 	root.AddCommand(
 		newLoginCommand(a),
 		newLogoutCommand(a),

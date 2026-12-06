@@ -2156,7 +2156,7 @@ func TestConfigFilePath(t *testing.T) {
 }
 
 // TestConfigProfiles saves settings in two profiles and selects between them
-// with --profile, GREPVINE_PROFILE and gv config profile use.
+// with --profile and GREPVINE_PROFILE, falling back to the default profile.
 func TestConfigProfiles(t *testing.T) {
 	a, stdout, _ := testApp(t, "")
 	env := map[string]string{}
@@ -2197,17 +2197,6 @@ func TestConfigProfiles(t *testing.T) {
 	if got := get("--profile", "default"); got != "acme" {
 		t.Fatalf("--profile should win over GREPVINE_PROFILE, got %q", got)
 	}
-	delete(env, "GREPVINE_PROFILE")
-
-	if err := execute("config", "profile", "use", "missing"); err == nil {
-		t.Fatal("use of an unknown profile succeeded")
-	}
-	if err := execute("config", "profile", "use", "stage"); err != nil {
-		t.Fatal(err)
-	}
-	if got := get(); got != "staging" {
-		t.Fatalf("current profile organization = %q", got)
-	}
 	if err := execute("config", "profile", "ls"); err != nil {
 		t.Fatal(err)
 	}
@@ -2217,8 +2206,16 @@ func TestConfigProfiles(t *testing.T) {
 	if err := execute("config", "ls"); err != nil {
 		t.Fatal(err)
 	}
-	if got := stdout.String(); !strings.Contains(got, "profile       stage") || !strings.Contains(got, "current_profile") {
+	if got := stdout.String(); !strings.Contains(got, "\nprofile       stage                  GREPVINE_PROFILE\n") {
 		t.Fatalf("config ls = %q", got)
+	}
+
+	delete(env, "GREPVINE_PROFILE")
+	if err := execute("config", "ls"); err != nil {
+		t.Fatal(err)
+	}
+	if got := stdout.String(); !strings.Contains(got, "\nprofile       default                  default\n") {
+		t.Fatalf("config ls without a profile = %q", got)
 	}
 
 	if err := execute("config", "profile", "rm", "stage"); err != nil {
@@ -2231,7 +2228,7 @@ func TestConfigProfiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if file.CurrentProfile != "" || len(file.Profiles) != 1 {
+	if len(file.Profiles) != 1 {
 		t.Fatalf("file after rm = %+v", file)
 	}
 	if err := execute("config", "get", "organization", "--profile", "bad/name"); err == nil || !strings.Contains(err.Error(), "may contain only") {

@@ -141,8 +141,7 @@ $XDG_CONFIG_HOME/grepvine/gv.yaml, else ~/.config/grepvine/gv.yaml. The file is
 optional: environment variables override its settings, and can stand in for it.
 
 The file holds named profiles, each with its own settings. gv uses the profile
-passed with --profile, else $GREPVINE_PROFILE, else the file's current profile
-(gv config profile use), else the profile named default.`,
+passed with --profile, else $GREPVINE_PROFILE, else the profile named default.`,
 	}
 	command.AddCommand(
 		newConfigListCommand(a),
@@ -165,7 +164,7 @@ func newConfigListCommand(a *app) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			profile, profileSource, err := a.selectedProfile(file)
+			profile, profileSource, err := a.selectedProfile()
 			if err != nil {
 				return err
 			}
@@ -295,8 +294,8 @@ func (a *app) completeProfile(_ *cobra.Command, args []string, _ string) ([]stri
 func newConfigProfileCommand(a *app) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "profile",
-		Short: "List, select and remove profiles of the configuration file",
-		Long: `List, select and remove profiles of the configuration file. Create a
+		Short: "List and remove profiles of the configuration file",
+		Long: `List and remove profiles of the configuration file. Create a
 profile by saving a setting in it: gv login --profile NAME, or
 gv config set --profile NAME KEY VALUE.`,
 	}
@@ -311,7 +310,7 @@ gv config set --profile NAME KEY VALUE.`,
 				if err != nil {
 					return err
 				}
-				selected, _, err := a.selectedProfile(file)
+				selected, _, err := a.selectedProfile()
 				if err != nil {
 					return err
 				}
@@ -336,33 +335,6 @@ gv config set --profile NAME KEY VALUE.`,
 			},
 		},
 		&cobra.Command{
-			Use:               "use PROFILE",
-			Short:             "Make a profile the one gv uses when --profile and GREPVINE_PROFILE are not set",
-			Args:              cobra.ExactArgs(1),
-			ValidArgsFunction: a.completeProfile,
-			RunE: func(_ *cobra.Command, args []string) error {
-				file, path, err := a.loadConfigFile()
-				if err != nil {
-					return err
-				}
-				name := args[0]
-				if _, ok := file.Profiles[name]; !ok && name != defaultProfile {
-					return fmt.Errorf("no profile %q; create it with gv login --profile %s, or gv config set --profile %s KEY VALUE", name, name, name)
-				}
-				file.CurrentProfile = name
-				if name == defaultProfile {
-					file.CurrentProfile = ""
-				}
-				if err := writeConfigFile(path, file); err != nil {
-					return err
-				}
-				if a.getenv("GREPVINE_PROFILE") != "" {
-					fmt.Fprintln(a.stderr, "Note: GREPVINE_PROFILE is set and takes precedence.")
-				}
-				return nil
-			},
-		},
-		&cobra.Command{
 			Use:               "rm PROFILE",
 			Aliases:           []string{"remove"},
 			Short:             "Remove a profile and its settings",
@@ -378,9 +350,6 @@ gv config set --profile NAME KEY VALUE.`,
 					return fmt.Errorf("no profile %q", name)
 				}
 				delete(file.Profiles, name)
-				if file.CurrentProfile == name {
-					file.CurrentProfile = ""
-				}
 				return writeConfigFile(path, file)
 			},
 		},
