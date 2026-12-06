@@ -55,9 +55,7 @@ The configuration file holds named profiles, each with its own endpoint, key and
 ```sh
 gv login --profile stage
 gv config set --profile stage organization example
-gv config profile ls                 # * marks the profile gv uses
 gv --profile default whoami
-gv config profile rm stage
 ```
 
 ```yaml

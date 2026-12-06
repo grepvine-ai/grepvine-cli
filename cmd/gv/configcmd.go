@@ -8,10 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"net/url"
 	"reflect"
-	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -148,7 +146,6 @@ passed with --profile, else $GREPVINE_PROFILE, else the profile named default.`,
 		newConfigGetCommand(a),
 		newConfigSetCommand(a),
 		newConfigUnsetCommand(a),
-		newConfigProfileCommand(a),
 	)
 	return command
 }
@@ -278,83 +275,6 @@ func newConfigUnsetCommand(a *app) *cobra.Command {
 			return nil
 		},
 	}
-}
-
-func (a *app) completeProfile(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
-	if len(args) > 0 {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	file, _, err := a.loadConfigFile()
-	if err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	return slices.Sorted(maps.Keys(file.Profiles)), cobra.ShellCompDirectiveNoFileComp
-}
-
-func newConfigProfileCommand(a *app) *cobra.Command {
-	command := &cobra.Command{
-		Use:   "profile",
-		Short: "List and remove profiles of the configuration file",
-		Long: `List and remove profiles of the configuration file. Create a
-profile by saving a setting in it: gv login --profile NAME, or
-gv config set --profile NAME KEY VALUE.`,
-	}
-	command.AddCommand(
-		&cobra.Command{
-			Use:     "ls",
-			Aliases: []string{"list"},
-			Short:   "List the profiles; * marks the one gv uses",
-			Args:    cobra.NoArgs,
-			RunE: func(_ *cobra.Command, _ []string) error {
-				file, _, err := a.loadConfigFile()
-				if err != nil {
-					return err
-				}
-				selected, _, err := a.selectedProfile()
-				if err != nil {
-					return err
-				}
-				names := slices.Sorted(maps.Keys(file.Profiles))
-				if !slices.Contains(names, selected) {
-					names = append(names, selected)
-				}
-				table := tabwriter.NewWriter(a.stdout, 0, 8, 2, ' ', 0)
-				fmt.Fprintln(table, "\tPROFILE\tENDPOINT")
-				for _, name := range names {
-					marker := ""
-					if name == selected {
-						marker = "*"
-					}
-					endpoint := strings.TrimRight(file.Profiles[name].Endpoint, "/")
-					if endpoint == "" {
-						endpoint = defaultEndpoint
-					}
-					fmt.Fprintf(table, "%s\t%s\t%s\n", marker, name, endpoint)
-				}
-				return table.Flush()
-			},
-		},
-		&cobra.Command{
-			Use:               "rm PROFILE",
-			Aliases:           []string{"remove"},
-			Short:             "Remove a profile and its settings",
-			Args:              cobra.ExactArgs(1),
-			ValidArgsFunction: a.completeProfile,
-			RunE: func(_ *cobra.Command, args []string) error {
-				file, path, err := a.loadConfigFile()
-				if err != nil {
-					return err
-				}
-				name := args[0]
-				if _, ok := file.Profiles[name]; !ok {
-					return fmt.Errorf("no profile %q", name)
-				}
-				delete(file.Profiles, name)
-				return writeConfigFile(path, file)
-			},
-		},
-	)
-	return command
 }
 
 // warnIfEnvironmentOverrides tells the user when a change to the file has no

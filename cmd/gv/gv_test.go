@@ -2197,12 +2197,6 @@ func TestConfigProfiles(t *testing.T) {
 	if got := get("--profile", "default"); got != "acme" {
 		t.Fatalf("--profile should win over GREPVINE_PROFILE, got %q", got)
 	}
-	if err := execute("config", "profile", "ls"); err != nil {
-		t.Fatal(err)
-	}
-	if got := stdout.String(); !strings.Contains(got, "*  stage    https://stage.example\n") || !strings.Contains(got, "   default  "+defaultEndpoint+"\n") {
-		t.Fatalf("profile ls = %q", got)
-	}
 	if err := execute("config", "ls"); err != nil {
 		t.Fatal(err)
 	}
@@ -2218,19 +2212,6 @@ func TestConfigProfiles(t *testing.T) {
 		t.Fatalf("config ls without a profile = %q", got)
 	}
 
-	if err := execute("config", "profile", "rm", "stage"); err != nil {
-		t.Fatal(err)
-	}
-	if got := get(); got != "acme" {
-		t.Fatalf("after rm, organization = %q", got)
-	}
-	file, _, err := a.loadConfigFile()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(file.Profiles) != 1 {
-		t.Fatalf("file after rm = %+v", file)
-	}
 	if err := execute("config", "get", "organization", "--profile", "bad/name"); err == nil || !strings.Contains(err.Error(), "may contain only") {
 		t.Fatalf("invalid profile name error = %v", err)
 	}
