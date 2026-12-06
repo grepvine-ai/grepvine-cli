@@ -2383,7 +2383,7 @@ func TestConfigFileMistakes(t *testing.T) {
 func TestConfigWithoutHome(t *testing.T) {
 	a, stdout, _ := testApp(t, "")
 	a.configPath = ""
-	env := map[string]string{"GREPVINE_API_KEY": "environment-key-123456789", "XDG_CONFIG_HOME": "relative"}
+	env := map[string]string{"GREPVINE_API_KEY": "env-key", "XDG_CONFIG_HOME": "relative"}
 	a.getenv = func(name string) string { return env[name] }
 	t.Setenv("HOME", "")
 	execute := func(args ...string) error {
@@ -2393,7 +2393,7 @@ func TestConfigWithoutHome(t *testing.T) {
 		command.SetArgs(args)
 		return command.Execute()
 	}
-	if err := execute("config", "get", "api_key"); err != nil || !strings.HasPrefix(stdout.String(), "environm") {
+	if err := execute("config", "get", "api_key"); err != nil || stdout.String() != "****\n" {
 		t.Fatalf("config get without a home: %q, %v", stdout.String(), err)
 	}
 	if err := execute("config", "set", "organization", "acme"); err == nil || !strings.Contains(err.Error(), "set HOME or XDG_CONFIG_HOME, or pass --config") {
