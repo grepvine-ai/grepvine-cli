@@ -4,8 +4,12 @@
 useDefault = true
 
 [[allowlists]]
-# A global allowlist ignores condition = "AND" with paths: a path entry
-# would allow every finding in a test file, so match the secret alone.
 description = "Fake keys in tests: lowercase words joined by '-' ending in -key, optionally with digits, such as test-key or environment-key-123456789"
+# Both must hold: the finding is in a test file, and the secret has that shape.
+condition = "AND"
+# Scoped to the rule fake keys trip, so the allowlist is not global: gitleaks
+# dir checks global allowlist paths alone and would skip every test file.
+targetRules = ["generic-api-key"]
+paths = ['''_test\.go$''']
 regexTarget = "secret"
 regexes = ['''^[a-z]+(-[a-z]+)*-key(-[0-9]+)?$''']
