@@ -169,7 +169,7 @@ as metadata beside path, size and mtime. Other files are uploaded as they are.
 					return errors.New("source is a directory; use --recursive")
 				}
 			}
-			a.uploadConcurrency = concurrency
+			a.uploadConcurrency, a.uploadSalt = concurrency, ""
 			a.compression.Store(int32(mode))
 			if a.frontmatter, err = newFrontmatterConfig(frontmatter, frontmatterGlobs); err != nil {
 				return err
@@ -497,7 +497,7 @@ func encodeUploads(ctx context.Context, names <-chan uploadFile, recursive bool,
 			break
 		}
 		results, consumed := readChunk(pending)
-		if err := encodeChunk(results[:consumed], recursive, warn, consume); err != nil {
+		if err := encodeChunk(ctx, results[:consumed], recursive, warn, consume); err != nil {
 			return err
 		}
 		pending = append(pending[:0], pending[consumed:]...)
@@ -509,7 +509,7 @@ func encodeUploads(ctx context.Context, names <-chan uploadFile, recursive bool,
 // already fits inside one batch, so it produces one batch, plus a request of
 // its own for every file too large to share one and for every file that is
 // not text.
-func encodeChunk(results []readResult, recursive bool, warn func(string), consume func(uploadJob) error) error {
+func encodeChunk(ctx context.Context, results []readResult, recursive bool, warn func(string), consume func(uploadJob) error) error {
 	var body bytes.Buffer
 	encoder := json.NewEncoder(&body)
 	// Content is text, and HTML escaping would spell every <, > and & in it
@@ -566,7 +566,7 @@ func encodeChunk(results []readResult, recursive bool, warn func(string), consum
 				head := result.content
 				if head == nil {
 					var err error
-					if head, err = readUploadHead(result.file); err != nil {
+					if head, err = readUploadHead(ctx, result.file); err != nil {
 						return err
 					}
 				}
@@ -759,7 +759,7 @@ func (a *app) sendUploadJob(ctx context.Context, client *httpapi.Client, organiz
 	if job.data == nil {
 		return a.sendLargeFile(ctx, client, organization, index, job)
 	}
-	idempotency := uploadID(organization, index, job.data)
+	idempotency := saltedUploadID(organization, index, a.uploadSalt, job.data)
 	var throttledWait time.Duration
 	for attempt := 0; attempt < uploadRetryAttempts; attempt++ {
 		if err := a.awaitThrottle(ctx); err != nil {
@@ -819,14 +819,14 @@ func describeUpload(file uploadFile, head []byte, warn func(string)) (httpapi.Me
 	if file.frontmatter == nil {
 		return metadata, false
 	}
-	result := file.frontmatter.extractFrontmatter(file.name(), head, warn)
+	result := file.frontmatter.extractFrontmatter(file.name(), head, metadata, warn)
 	return mergeFrontmatter(metadata, result.fields), true
 }
 
 // readUploadHead reads the start of a file that is published on its own, for
 // its frontmatter.
-func readUploadHead(file uploadFile) ([]byte, error) {
-	handle, err := openUploadFile(context.Background(), file, nil)
+func readUploadHead(ctx context.Context, file uploadFile) ([]byte, error) {
+	handle, err := openUploadFile(ctx, file, nil)
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", file.name(), err)
 	}
@@ -861,7 +861,7 @@ func (a *app) sendLargeFile(ctx context.Context, client *httpapi.Client, organiz
 		}
 		identity = append(append(append(identity, 0), described...), "\x00search_from=frontmatter"...)
 	}
-	idempotency := uploadID(organization, index, identity)
+	idempotency := saltedUploadID(organization, index, a.uploadSalt, identity)
 	var throttledWait time.Duration
 	for attempt := 0; attempt < uploadRetryAttempts; attempt++ {
 		if err := a.awaitThrottle(ctx); err != nil {
@@ -932,11 +932,21 @@ func classifyUploadError(err error) (bool, error) {
 }
 
 func uploadID(organization, index string, data []byte) string {
+	return saltedUploadID(organization, index, "", data)
+}
+
+// saltedUploadID is uploadID with a salt that sets the requests of one
+// upload apart from earlier ones of the same bytes. No salt is uploadID.
+func saltedUploadID(organization, index, salt string, data []byte) string {
 	hash := sha256.New()
 	_, _ = hash.Write([]byte(organization))
 	_, _ = hash.Write([]byte{0})
 	_, _ = hash.Write([]byte(index))
 	_, _ = hash.Write([]byte{0})
+	if salt != "" {
+		_, _ = hash.Write([]byte(salt))
+		_, _ = hash.Write([]byte{0})
+	}
 	_, _ = hash.Write(data)
 	return hex.EncodeToString(hash.Sum(nil))
 }

@@ -127,7 +127,19 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 	// A change of the --frontmatter setting changes what an upload sends for
 	// files whose content did not change, so it takes a full comparison that
 	// looks at what each document was stored with.
-	frontmatterChanged := current.Tags[frontmatterTag] != a.frontmatter.tagValue()
+	a.uploadSalt = ""
+	recorded, hasRecorded := current.Tags[frontmatterTag]
+	frontmatterState := parseFrontmatterState(recorded, hasRecorded)
+	frontmatterChanged := frontmatterState.changedTo(a.frontmatter)
+	var frontmatterNext string
+	if frontmatterChanged {
+		frontmatterNext = frontmatterState.next(a.frontmatter).tagValue()
+		// The uploads of a change of setting are requests of their own: a file
+		// that goes back to how it was stored before is sent again, not
+		// answered with that earlier request's result. Their keys stay the
+		// same until the tag moves, so an interrupted sync resumes them.
+		a.uploadSalt = "sync.frontmatter\x00" + recorded + "\x00" + frontmatterNext
+	}
 	repo, err := a.detectGit(ctx, directory, notice)
 	if err != nil {
 		return err
@@ -171,7 +183,7 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 				return err
 			}
 		}
-		if known && !frontmatterChanged {
+		if known {
 			changes, err := repo.changes(ctx, base, head)
 			if err != nil {
 				return err
@@ -180,11 +192,18 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 				return err
 			}
 			summary = fmt.Sprintf("commits %s..%s", shortCommit(base), shortCommit(head))
+			if frontmatterChanged {
+				// The commits say which files changed; the comparison adds
+				// the files whose stored fields or search start change.
+				notice("notice: the --frontmatter setting differs from the last sync's; comparing the whole directory as well")
+				compared, err := a.planTwoWay(ctx, client, organization, index, trackedFiles(repo, directory), true, warn)
+				if err != nil {
+					return err
+				}
+				plan = mergeSyncPlans(plan, compared)
+			}
 		} else {
-			switch {
-			case known:
-				notice("notice: the --frontmatter setting differs from the last sync's; comparing the whole directory")
-			case base != "":
+			if base != "" {
 				notice("notice: the index was last synced from commit %s, which this repository does not have; comparing the whole directory", shortCommit(base))
 			}
 			plan, err = a.planTwoWay(ctx, client, organization, index, trackedFiles(repo, directory), frontmatterChanged, warn)
@@ -196,11 +215,7 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 		patch = gitTagPatch(current.Tags, head, branch)
 	}
 	if frontmatterChanged {
-		if setting := a.frontmatter.tagValue(); setting != "" {
-			patch[frontmatterTag] = nilString(setting)
-		} else {
-			patch[frontmatterTag] = nullString()
-		}
+		patch[frontmatterTag] = nilString(frontmatterNext)
 	}
 	status.scanFinished(int64(len(plan.uploads)))
 
@@ -586,14 +601,40 @@ func planFromGitDiff(directory string, changes []gitChange, warn func(string)) (
 	return plan, nil
 }
 
+// mergeSyncPlans joins the plan from a commit range with a full comparison
+// made in the same sync: every file either one uploads, in the order the
+// comparison listed them and then the rest, and every key either deletes.
+func mergeSyncPlans(diff, compared syncPlan) syncPlan {
+	merged := syncPlan{uploads: compared.uploads, skipped: max(diff.skipped, compared.skipped)}
+	planned := make(map[string]bool, len(compared.uploads))
+	for _, file := range compared.uploads {
+		planned[file.key] = true
+	}
+	for _, file := range diff.uploads {
+		if !planned[file.key] {
+			merged.uploads = append(merged.uploads, file)
+		}
+	}
+	deletes := map[string]bool{}
+	for _, key := range append(slices.Clone(diff.deletes), compared.deletes...) {
+		if !deletes[key] {
+			deletes[key] = true
+			merged.deletes = append(merged.deletes, key)
+		}
+	}
+	slices.Sort(merged.deletes)
+	return merged
+}
+
 // remoteDocument is what a listing says about one document, as far as the
 // comparison with a local file needs.
 type remoteDocument struct {
 	size     int64
 	mtime    time.Time
 	hasMtime bool
-	// searchFromLine and described, the fields other than the file's own,
-	// are compared when the --frontmatter setting changed.
+	// searchable, searchFromLine and described, the fields other than the
+	// file's own, are compared when the --frontmatter setting changed.
+	searchable     bool
 	searchFromLine int
 	described      map[string]string
 }
@@ -633,7 +674,7 @@ func (a *app) planTwoWay(ctx context.Context, client *httpapi.Client, organizati
 		changed := !known || localChanged(document, info)
 		if !changed && compareFrontmatter {
 			var err error
-			if changed, err = a.frontmatter.describedDiffers(file, document); err != nil {
+			if changed, err = a.frontmatter.describedDiffers(file, info, document); err != nil {
 				return err
 			}
 		}
@@ -653,7 +694,7 @@ func (a *app) planTwoWay(ctx context.Context, client *httpapi.Client, organizati
 }
 
 func remoteFromSummary(document httpapi.DocumentSummary) remoteDocument {
-	remote := remoteDocument{size: int64(document.ContentBytes), searchFromLine: document.SearchFromLine}
+	remote := remoteDocument{size: int64(document.ContentBytes), searchable: document.Searchable, searchFromLine: document.SearchFromLine.Or(1)}
 	if value, ok := document.Metadata["mtime"]; ok {
 		if stamp, ok := value.GetTaggedTimestampMetadataValue(); ok {
 			remote.mtime, remote.hasMtime = stamp.Value, true

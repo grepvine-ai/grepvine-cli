@@ -1263,10 +1263,10 @@ func (s *fakeService) ListDocuments(_ context.Context, params httpapi.ListDocume
 		if metadata == nil {
 			metadata = httpapi.TaggedMetadata{}
 		}
-		searchFromLine := 1
+		var searchFromLine httpapi.OptInt
 		if s.frontmatter[key] {
 			if _, line, ok := frontmatterBlock([]byte(content)); ok {
-				searchFromLine = line
+				searchFromLine = httpapi.NewOptInt(line)
 			}
 		}
 		documents = append(documents, httpapi.DocumentSummary{

@@ -173,7 +173,7 @@ A request the agent's ceiling does not allow fails with the permission it lacks;
 Add `--json` to print one JSON object per line, with fields as in the API:
 
 - `search`: one result per line. `matches[].offset` counts bytes from the start of the document; subtract `text_start_offset` to find the match within `text`.
-- `list`: one document per line; with `--delimiter`, each common prefix comes first as `{"prefix": ...}`. `search_from_line` is the first line a search matches: 1, a later line for a file uploaded with `--frontmatter`, or 0 when the document is not searchable.
+- `list`: one document per line; with `--delimiter`, each common prefix comes first as `{"prefix": ...}`. A document uploaded with `--frontmatter` whose search starts after its frontmatter block has `search_from_line`, the first line a search matches; without it, search starts at line 1.
 - `whoami`, and the `org`, `member`, `agent`, `key` and `index` commands: the objects they show.
 - `put`: the stored document's `{"key", "revision"}`.
 - `delete`: one result per key, in order: `{"key", "revision"}` when deleted, `{"key", "error"}` when not.

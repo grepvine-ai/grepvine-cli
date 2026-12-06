@@ -80,20 +80,61 @@ func newFrontmatterConfig(enabled bool, globs []string) (*frontmatterConfig, err
 	if len(config.globs) == 0 {
 		return nil, errors.New("--frontmatter-glob needs at least one pattern, for example *.md")
 	}
-	if len(config.tagValue()) > 1024 {
-		return nil, errors.New("--frontmatter-glob patterns must total at most 1,024 characters")
+	// Leave room in the 1,024-character tag for any generation number.
+	if len(frontmatterState{Generation: math.MaxInt64, Globs: config.sortedGlobs()}.tagValue()) > 1024 {
+		return nil, errors.New("--frontmatter-glob patterns must total under 1,000 characters")
 	}
 	return config, nil
 }
 
-// tagValue is how the index records the setting: the patterns, sorted.
-func (c *frontmatterConfig) tagValue() string {
+// sortedGlobs is the setting as the index records it: the patterns, sorted,
+// and none when frontmatter is off.
+func (c *frontmatterConfig) sortedGlobs() []string {
 	if c == nil {
-		return ""
+		return []string{}
 	}
 	sorted := slices.Clone(c.globs)
 	slices.Sort(sorted)
-	return strings.Join(sorted, ",")
+	return sorted
+}
+
+// frontmatterState is the sync.frontmatter tag: the patterns of the last
+// sync, and how many times the setting changed. The count makes each change
+// a request of its own, even one back to an earlier setting.
+type frontmatterState struct {
+	Generation int64    `json:"generation"`
+	Globs      []string `json:"globs"`
+	// unknown marks a tag gv cannot read, which counts as a change.
+	unknown bool
+}
+
+// parseFrontmatterState reads the tag; an index without it never had
+// --frontmatter.
+func parseFrontmatterState(value string, present bool) frontmatterState {
+	state := frontmatterState{Globs: []string{}}
+	if !present {
+		return state
+	}
+	if err := json.Unmarshal([]byte(value), &state); err != nil || state.Generation < 0 || state.Globs == nil {
+		return frontmatterState{Globs: []string{}, unknown: true}
+	}
+	return state
+}
+
+func (s frontmatterState) tagValue() string {
+	encoded, _ := json.Marshal(s)
+	return string(encoded)
+}
+
+// changedTo reports whether a sync with this setting has to look again at
+// what each document holds.
+func (s frontmatterState) changedTo(c *frontmatterConfig) bool {
+	return s.unknown || !slices.Equal(s.Globs, c.sortedGlobs())
+}
+
+// next is the tag a sync with this setting records.
+func (s frontmatterState) next(c *frontmatterConfig) frontmatterState {
+	return frontmatterState{Generation: s.Generation + 1, Globs: c.sortedGlobs()}
 }
 
 // matches reports whether a key names a file whose frontmatter is read. A
@@ -213,9 +254,15 @@ type frontmatterResult struct {
 	firstLine int
 }
 
-// extractFrontmatter reads the frontmatter of one file. warn receives what
-// was left out and why, already naming the file.
-func (c *frontmatterConfig) extractFrontmatter(name string, head []byte, warn func(string)) frontmatterResult {
+// maxFrontmatterNodes bounds the work of mapping one block. Aliases let a
+// small block name the same values many times over; a block that needs more
+// than this is stored without its fields.
+const maxFrontmatterNodes = 100_000
+
+// extractFrontmatter reads the frontmatter of one file. base is the file's own
+// metadata, which the fields have to fit beside. warn receives what was left
+// out and why, already naming the file.
+func (c *frontmatterConfig) extractFrontmatter(name string, head []byte, base httpapi.Metadata, warn func(string)) frontmatterResult {
 	block, firstLine, ok := frontmatterBlock(head)
 	if !ok {
 		return frontmatterResult{firstLine: 1}
@@ -230,25 +277,32 @@ func (c *frontmatterConfig) extractFrontmatter(name string, head []byte, warn fu
 		return result // An empty block.
 	}
 	mapping := resolveAlias(root.Content[0])
-	if mapping.Kind == yaml.ScalarNode && mapping.ShortTag() == "!!null" {
+	if mapping == nil || (mapping.Kind == yaml.ScalarNode && mapping.ShortTag() == "!!null") {
 		return result
 	}
 	if mapping.Kind != yaml.MappingNode {
 		warn(fmt.Sprintf("%s: the frontmatter is not a YAML mapping of names to values, so only the file's own metadata is stored", name))
 		return result
 	}
-	mapper := frontmatterMapper{seen: map[string]bool{}}
+	mapper := frontmatterMapper{seen: map[string]bool{}, active: map[*yaml.Node]bool{}, nesting: map[*yaml.Node]bool{}, budget: maxFrontmatterNodes}
 	mapper.mapping(mapping, "")
+	if mapper.exhausted {
+		warn(fmt.Sprintf("%s: the frontmatter repeats its values through aliases too many times, so only the file's own metadata is stored", name))
+		return result
+	}
 	if mapper.skippedList && c != nil && c.listWarned.CompareAndSwap(false, true) {
 		warn("frontmatter lists of plain values, such as tags, are not stored as metadata yet; lists of entries are stored as their count")
 	}
 	for _, field := range mapper.reserved {
 		warn(fmt.Sprintf("%s: frontmatter field %s is ignored; the file's own %s is stored", name, field, field))
 	}
+	if mapper.cyclic {
+		mapper.invalid = append(mapper.invalid, "a mapping that merges or refers to itself")
+	}
 	if len(mapper.invalid) > 0 {
 		warn(fmt.Sprintf("%s: frontmatter fields not stored: %s", name, strings.Join(mapper.invalid, "; ")))
 	}
-	fields, dropped := limitFrontmatterFields(mapper.fields)
+	fields, dropped := limitFrontmatterFields(mapper.fields, base)
 	if len(dropped) > 0 {
 		warn(fmt.Sprintf("%s: a document holds at most %d metadata fields or %d KiB of them; not stored: %s", name, maxMetadataFields, maxMetadataBytes>>10, strings.Join(dropped, ", ")))
 	}
@@ -260,11 +314,16 @@ func yamlErrorText(err error) string {
 	return strings.TrimPrefix(err.Error(), "yaml: ")
 }
 
+// resolveAlias follows an alias to the value it names. YAML puts no anchor
+// on an alias, so the chain is short; the bound guards a malformed tree.
 func resolveAlias(node *yaml.Node) *yaml.Node {
-	for node != nil && node.Kind == yaml.AliasNode {
+	for range 64 {
+		if node == nil || node.Kind != yaml.AliasNode {
+			return node
+		}
 		node = node.Alias
 	}
-	return node
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!null"}
 }
 
 // frontmatterMapper flattens a YAML mapping into metadata fields.
@@ -274,6 +333,26 @@ type frontmatterMapper struct {
 	invalid     []string
 	reserved    []string
 	skippedList bool
+	// active holds the mappings whose merges are being expanded, and
+	// nesting the mappings whose values are being mapped, on the current
+	// path, so a mapping that merges or holds itself stops instead of
+	// recursing.
+	active  map[*yaml.Node]bool
+	nesting map[*yaml.Node]bool
+	cyclic  bool
+	// budget is how many more nodes the mapping may visit.
+	budget    int
+	exhausted bool
+}
+
+// spend takes one node from the budget, and reports false once it is gone.
+func (m *frontmatterMapper) spend() bool {
+	if m.budget <= 0 {
+		m.exhausted = true
+		return false
+	}
+	m.budget--
+	return true
 }
 
 func (m *frontmatterMapper) add(name string, value httpapi.MetadataValue) {
@@ -289,26 +368,91 @@ func (m *frontmatterMapper) add(name string, value httpapi.MetadataValue) {
 	m.fields = append(m.fields, frontmatterField{name: name, value: value})
 }
 
-func (m *frontmatterMapper) mapping(node *yaml.Node, prefix string) {
+// yamlEntry is one name and value of a mapping.
+type yamlEntry struct{ key, value *yaml.Node }
+
+// entries returns a mapping's names and values with its << merge keys
+// applied, as YAML defines them: a name the mapping states itself wins over a
+// merged one wherever the << appears, and of several merged mappings the
+// first that has a name wins. Merged entries take the place of the << key.
+func (m *frontmatterMapper) entries(node *yaml.Node) []yamlEntry {
+	if !m.spend() {
+		return nil
+	}
+	if m.active[node] {
+		m.cyclic = true
+		return nil
+	}
+	m.active[node] = true
+	defer delete(m.active, node)
+	explicit := map[string]bool{}
 	for i := 0; i+1 < len(node.Content); i += 2 {
-		keyNode, valueNode := resolveAlias(node.Content[i]), resolveAlias(node.Content[i+1])
-		if keyNode.Kind == yaml.ScalarNode && keyNode.ShortTag() == "!!merge" {
-			// A << merge key folds another mapping into this one.
-			if valueNode.Kind == yaml.MappingNode {
-				m.mapping(valueNode, prefix)
-			}
+		if key := resolveAlias(node.Content[i]); key.Kind == yaml.ScalarNode && key.ShortTag() != "!!merge" {
+			explicit[key.Value] = true
+		}
+	}
+	var entries []yamlEntry
+	merged := map[string]bool{}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key, value := resolveAlias(node.Content[i]), resolveAlias(node.Content[i+1])
+		if key.Kind != yaml.ScalarNode || key.ShortTag() != "!!merge" {
+			entries = append(entries, yamlEntry{key, value})
 			continue
 		}
-		if keyNode.Kind != yaml.ScalarNode {
+		var sources []*yaml.Node
+		switch value.Kind {
+		case yaml.MappingNode:
+			sources = []*yaml.Node{value}
+		case yaml.SequenceNode:
+			for _, item := range value.Content {
+				if item = resolveAlias(item); item.Kind == yaml.MappingNode {
+					sources = append(sources, item)
+				} else {
+					m.invalid = append(m.invalid, "a << merge of something other than a mapping")
+				}
+			}
+		default:
+			m.invalid = append(m.invalid, "a << merge of something other than a mapping")
+		}
+		for _, source := range sources {
+			for _, entry := range m.entries(source) {
+				if entry.key.Kind == yaml.ScalarNode {
+					if explicit[entry.key.Value] || merged[entry.key.Value] {
+						continue
+					}
+					merged[entry.key.Value] = true
+				}
+				entries = append(entries, entry)
+			}
+		}
+	}
+	return entries
+}
+
+func (m *frontmatterMapper) mapping(node *yaml.Node, prefix string) {
+	// A mapping that holds itself, through an alias, would nest forever.
+	if m.nesting[node] {
+		m.cyclic = true
+		return
+	}
+	m.nesting[node] = true
+	defer delete(m.nesting, node)
+	for _, entry := range m.entries(node) {
+		if m.exhausted {
+			return
+		}
+		if entry.key.Kind != yaml.ScalarNode {
 			m.invalid = append(m.invalid, "a name that is not text")
 			continue
 		}
-		name := prefix + keyNode.Value
-		m.value(name, valueNode)
+		m.value(prefix+entry.key.Value, entry.value)
 	}
 }
 
 func (m *frontmatterMapper) value(name string, node *yaml.Node) {
+	if !m.spend() {
+		return
+	}
 	switch node.Kind {
 	case yaml.MappingNode:
 		if !validMetadataName(name) {
@@ -358,12 +502,11 @@ func (m *frontmatterMapper) sequence(name string, node *yaml.Node) {
 	}
 	var latest time.Time
 	for _, item := range node.Content {
-		item = resolveAlias(item)
-		for i := 0; i+1 < len(item.Content); i += 2 {
-			if resolveAlias(item.Content[i]).Value != "at" {
+		for _, entry := range m.entries(resolveAlias(item)) {
+			if entry.key.Kind != yaml.ScalarNode || entry.key.Value != "at" {
 				continue
 			}
-			if stamp, ok := yamlTimestamp(resolveAlias(item.Content[i+1]), true); ok && stamp.After(latest) {
+			if stamp, ok := yamlTimestamp(entry.value, true); ok && stamp.After(latest) {
 				latest = stamp
 			}
 		}
@@ -523,34 +666,47 @@ func frontmatterPriority(name string) int {
 }
 
 // limitFrontmatterFields keeps what fits beside the file's own fields in a
-// document's metadata, and returns the names of the fields it left out.
-func limitFrontmatterFields(fields []frontmatterField) ([]frontmatterField, []string) {
+// document's metadata, and returns the names of the fields it left out. The
+// size is counted on the tagged JSON form, which is never smaller than the
+// form the API's 64 KiB limit counts, so what is kept is never refused.
+func limitFrontmatterFields(fields []frontmatterField, base httpapi.Metadata) ([]frontmatterField, []string) {
 	ordered := slices.Clone(fields)
 	slices.SortStableFunc(ordered, func(a, b frontmatterField) int {
 		return frontmatterPriority(a.name) - frontmatterPriority(b.name)
 	})
-	room := maxMetadataFields - len(fileMetadataFields)
-	var dropped []string
-	if len(ordered) > room {
-		for _, field := range ordered[room:] {
-			dropped = append(dropped, field.name)
-		}
-		ordered = ordered[:room]
+	// An object is its braces, its members and a comma between each two.
+	size := 2
+	for name, value := range base {
+		size += taggedMemberSize(name, value) + 1
 	}
-	// The file's own fields take well under a kilobyte; what is left of the
-	// 64 KiB goes to the frontmatter in the same order.
-	budget := maxMetadataBytes - 1024
-	kept := ordered[:0]
+	count := len(base)
+	var kept []frontmatterField
+	var dropped []string
 	for _, field := range ordered {
-		encoded, err := json.Marshal(map[string]httpapi.MetadataValue{field.name: field.value})
-		if err != nil || len(encoded) > budget {
+		member := taggedMemberSize(field.name, field.value)
+		if count >= maxMetadataFields || member < 0 || size+member+1 > maxMetadataBytes {
 			dropped = append(dropped, field.name)
 			continue
 		}
-		budget -= len(encoded)
+		size += member + 1
+		count++
 		kept = append(kept, field)
 	}
 	return kept, dropped
+}
+
+// taggedMemberSize is the length of "name":value in JSON, with the value in
+// its tagged form, or -1 when it cannot be encoded.
+func taggedMemberSize(name string, value httpapi.MetadataValue) int {
+	encodedName, err := json.Marshal(name)
+	if err != nil {
+		return -1
+	}
+	encodedValue, err := json.Marshal(taggedMetadataValue(value))
+	if err != nil {
+		return -1
+	}
+	return len(encodedName) + 1 + len(encodedValue)
 }
 
 // mergeFrontmatter adds the fields from a frontmatter block to a file's own
@@ -592,7 +748,7 @@ func addFrontmatterFlags(command *cobra.Command, enabled *bool, globs *[]string)
 // describedDiffers reports whether an upload with this setting would store a
 // file differently from the document under its key: other frontmatter
 // fields, or another first line to search. A nil setting expects neither.
-func (c *frontmatterConfig) describedDiffers(file uploadFile, remote remoteDocument) (bool, error) {
+func (c *frontmatterConfig) describedDiffers(file uploadFile, info os.FileInfo, remote remoteDocument) (bool, error) {
 	expected := map[string]string{}
 	firstLine := 1
 	if c.matches(file.key) {
@@ -607,14 +763,15 @@ func (c *frontmatterConfig) describedDiffers(file uploadFile, remote remoteDocum
 		}
 		// The upload reports what it leaves out; the comparison stays quiet.
 		var quiet *frontmatterConfig
-		result := quiet.extractFrontmatter(file.key, head, func(string) {})
+		file.size, file.mtime = info.Size(), info.ModTime()
+		result := quiet.extractFrontmatter(file.key, head, fileMetadata(file), func(string) {})
 		firstLine = result.firstLine
 		for _, field := range result.fields {
 			expected[field.name] = comparableMetadata(taggedMetadataValue(field.value))
 		}
 	}
 	// A document that is not searchable reports no first line.
-	if remote.searchFromLine != 0 && remote.searchFromLine != firstLine {
+	if remote.searchable && remote.searchFromLine != firstLine {
 		return true, nil
 	}
 	return !maps.Equal(expected, remote.described), nil

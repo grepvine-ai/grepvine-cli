@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -128,7 +129,7 @@ verified:
 `
 	var warnings []string
 	config := &frontmatterConfig{globs: defaultFrontmatterGlobs}
-	result := config.extractFrontmatter("orders.md", []byte(content), func(message string) { warnings = append(warnings, message) })
+	result := config.extractFrontmatter("orders.md", []byte(content), nil, func(message string) { warnings = append(warnings, message) })
 	if result.firstLine != 34 {
 		t.Fatalf("first line = %d", result.firstLine)
 	}
@@ -162,7 +163,7 @@ verified:
 	}
 	// The list warning appears once per command, not once per file.
 	warnings = nil
-	config.extractFrontmatter("again.md", []byte(content), func(message string) { warnings = append(warnings, message) })
+	config.extractFrontmatter("again.md", []byte(content), nil, func(message string) { warnings = append(warnings, message) })
 	if strings.Contains(strings.Join(warnings, "\n"), "lists of plain values") {
 		t.Fatalf("the list warning repeated: %q", warnings)
 	}
@@ -182,7 +183,7 @@ func mapsEqual(a, b map[string]string) bool {
 
 func TestExtractFrontmatterKeepsTheFileMetadata(t *testing.T) {
 	var warnings []string
-	result := (&frontmatterConfig{}).extractFrontmatter("a.md", []byte("---\npath: elsewhere\nsize: 1\ntitle: A\n---\nbody\n"), func(message string) { warnings = append(warnings, message) })
+	result := (&frontmatterConfig{}).extractFrontmatter("a.md", []byte("---\npath: elsewhere\nsize: 1\ntitle: A\n---\nbody\n"), nil, func(message string) { warnings = append(warnings, message) })
 	if got := describe(result.fields); !mapsEqual(got, map[string]string{"title": "string:A"}) {
 		t.Fatalf("fields = %v", got)
 	}
@@ -202,12 +203,12 @@ func TestExtractFrontmatterKeepsTheFileMetadata(t *testing.T) {
 func TestExtractFrontmatterWithInvalidYAMLKeepsOnlyTheSearchStart(t *testing.T) {
 	for _, content := range []string{"---\ntitle: [unclosed\n---\nbody\n", "---\n- a\n- b\n---\nbody\n"} {
 		var warnings []string
-		result := (&frontmatterConfig{}).extractFrontmatter("a.md", []byte(content), func(message string) { warnings = append(warnings, message) })
+		result := (&frontmatterConfig{}).extractFrontmatter("a.md", []byte(content), nil, func(message string) { warnings = append(warnings, message) })
 		if len(result.fields) != 0 || result.firstLine == 1 || len(warnings) != 1 || !strings.Contains(warnings[0], "only the file's own metadata") {
 			t.Fatalf("%q: result = %+v, warnings = %q", content, result, warnings)
 		}
 	}
-	result := (&frontmatterConfig{}).extractFrontmatter("a.md", []byte("# no block\n"), func(message string) { t.Fatalf("warned: %s", message) })
+	result := (&frontmatterConfig{}).extractFrontmatter("a.md", []byte("# no block\n"), nil, func(message string) { t.Fatalf("warned: %s", message) })
 	if result.firstLine != 1 || len(result.fields) != 0 {
 		t.Fatalf("result = %+v", result)
 	}
@@ -221,7 +222,8 @@ func TestLimitFrontmatterFieldsKeepsTheDescriptiveFieldsFirst(t *testing.T) {
 	for _, name := range []string{"sources.count", "generated.by", "stale_after", "status", "resource", "description", "title", "type"} {
 		fields = append(fields, frontmatterField{name: name, value: httpapi.NewStringMetadataValue("x")})
 	}
-	kept, dropped := limitFrontmatterFields(fields)
+	base := fileMetadata(uploadFile{key: "a.md", size: 1, mtime: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)})
+	kept, dropped := limitFrontmatterFields(fields, base)
 	if len(kept) != maxMetadataFields-len(fileMetadataFields) {
 		t.Fatalf("kept %d fields", len(kept))
 	}
@@ -243,9 +245,144 @@ func TestLimitFrontmatterFieldsKeepsTheDescriptiveFieldsFirst(t *testing.T) {
 	for i := range 10 {
 		fields = append(fields, frontmatterField{name: fmt.Sprintf("long%d", i), value: httpapi.NewStringMetadataValue(big)})
 	}
-	kept, dropped = limitFrontmatterFields(fields)
+	kept, dropped = limitFrontmatterFields(fields, base)
 	if len(kept) != 8 || len(dropped) != 2 || dropped[0] != "long8" {
 		t.Fatalf("kept %d, dropped %v", len(kept), dropped)
+	}
+	// What is kept fits the limit with the file's own fields, as JSON in
+	// either form, and a longer path leaves less room.
+	metadata := mergeFrontmatter(maps.Clone(base), kept)
+	tagged := map[string]httpapi.TaggedMetadataValue{}
+	for name, value := range metadata {
+		tagged[name] = taggedMetadataValue(value)
+	}
+	for _, form := range []any{metadata, tagged} {
+		if encoded, err := json.Marshal(form); err != nil || len(encoded) > maxMetadataBytes {
+			t.Fatalf("metadata is %d bytes (%v)", len(encoded), err)
+		}
+	}
+	longPath := fileMetadata(uploadFile{key: strings.Repeat("p", 1000) + ".md", size: 1})
+	big = strings.Repeat("y", 8130)
+	fields = nil
+	for i := range 8 {
+		fields = append(fields, frontmatterField{name: fmt.Sprintf("long%d", i), value: httpapi.NewStringMetadataValue(big)})
+	}
+	if kept, _ := limitFrontmatterFields(fields, base); len(kept) != 8 {
+		t.Fatalf("kept %d beside a short path", len(kept))
+	}
+	if kept, _ := limitFrontmatterFields(fields, longPath); len(kept) != 7 {
+		t.Fatalf("kept %d beside a long path", len(kept))
+	}
+}
+
+func TestExtractFrontmatterStopsOnAliasCycles(t *testing.T) {
+	for _, content := range []string{
+		"---\nbase: &x\n  b: 1\n  <<: *x\ntitle: T\n---\nbody\n",
+		"---\nbase: &x\n  b: 1\n  self: *x\ntitle: T\n---\nbody\n",
+		"---\n<<: &x\n  title: T\n  <<: [*x, *x]\n---\nbody\n",
+	} {
+		var warnings []string
+		result := (&frontmatterConfig{}).extractFrontmatter("a.md", []byte(content), nil, func(message string) { warnings = append(warnings, message) })
+		if got := describe(result.fields); got["title"] != "string:T" {
+			t.Fatalf("%q: fields = %v", content, got)
+		}
+		if !strings.Contains(strings.Join(warnings, "\n"), "refers to itself") {
+			t.Fatalf("%q: warnings = %q", content, warnings)
+		}
+	}
+}
+
+func TestExtractFrontmatterBoundsAliasExpansion(t *testing.T) {
+	// Each level names the one before it ten times: a few hundred bytes that
+	// would expand to billions of values.
+	var block strings.Builder
+	block.WriteString("---\na0: &a0 {x: 1, y: 2}\n")
+	for level := 1; level <= 9; level++ {
+		fmt.Fprintf(&block, "a%d: &a%d {", level, level)
+		for i := range 10 {
+			if i > 0 {
+				block.WriteString(", ")
+			}
+			fmt.Fprintf(&block, "k%d: *a%d", i, level-1)
+		}
+		block.WriteString("}\n")
+	}
+	block.WriteString("---\nbody\n")
+	var warnings []string
+	result := (&frontmatterConfig{}).extractFrontmatter("a.md", []byte(block.String()), nil, func(message string) { warnings = append(warnings, message) })
+	if len(result.fields) != 0 || result.firstLine == 1 || len(warnings) != 1 || !strings.Contains(warnings[0], "too many times") {
+		t.Fatalf("fields %d, first line %d, warnings %q", len(result.fields), result.firstLine, warnings)
+	}
+}
+
+func TestExtractFrontmatterLetsExplicitFieldsWinOverMerges(t *testing.T) {
+	content := `---
+defaults: &defaults
+  status: draft
+  owner: data
+other: &other
+  status: stale
+  team: search
+first:
+  <<: *defaults
+  status: published
+second:
+  status: published
+  <<: *defaults
+both:
+  <<: [*defaults, *other]
+---
+body
+`
+	result := (&frontmatterConfig{}).extractFrontmatter("a.md", []byte(content), nil, func(message string) { t.Errorf("warned: %s", message) })
+	got := describe(result.fields)
+	for name, want := range map[string]string{
+		"first.status": "string:published", "first.owner": "string:data",
+		"second.status": "string:published", "second.owner": "string:data",
+		"both.status": "string:draft", "both.owner": "string:data", "both.team": "string:search",
+	} {
+		if got[name] != want {
+			t.Errorf("%s = %q, want %q", name, got[name], want)
+		}
+	}
+	var names []string
+	for _, field := range result.fields {
+		if strings.HasPrefix(field.name, "first.") {
+			names = append(names, field.name)
+		}
+	}
+	// Merged fields take the place of the << key.
+	if !slices.Equal(names, []string{"first.owner", "first.status"}) {
+		t.Fatalf("first.* in order %v", names)
+	}
+}
+
+func TestFrontmatterStateTellsSettingsApart(t *testing.T) {
+	one, err := newFrontmatterConfig(false, []string{"a,b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	two, err := newFrontmatterConfig(false, []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := parseFrontmatterState("", false)
+	if state.changedTo(nil) || !state.changedTo(one) {
+		t.Fatal("an index without the tag compares as off")
+	}
+	recorded := state.next(one).tagValue()
+	if recorded != `{"generation":1,"globs":["a,b"]}` {
+		t.Fatalf("tag = %s", recorded)
+	}
+	parsed := parseFrontmatterState(recorded, true)
+	if parsed.changedTo(one) || !parsed.changedTo(two) || !parsed.changedTo(nil) {
+		t.Fatal("one pattern with a comma and two patterns compared the same")
+	}
+	if off := parsed.next(nil).tagValue(); off != `{"generation":2,"globs":[]}` {
+		t.Fatalf("off tag = %s", off)
+	}
+	if unknown := parseFrontmatterState("*.md", true); !unknown.changedTo(nil) || !unknown.changedTo(one) {
+		t.Fatal("a tag gv cannot read did not count as a change")
 	}
 }
 
@@ -269,10 +406,10 @@ func TestFrontmatterGlobs(t *testing.T) {
 	if !custom.matches("notes.txt") || !custom.matches("docs/a.yaml") || custom.matches("other/a.yaml") || custom.matches("README.md") {
 		t.Fatal("custom patterns matched the wrong files")
 	}
-	if custom.tagValue() != "*.txt,docs/*.yaml" {
-		t.Fatalf("tag value = %q", custom.tagValue())
+	if !slices.Equal(custom.sortedGlobs(), []string{"*.txt", "docs/*.yaml"}) {
+		t.Fatalf("patterns = %q", custom.sortedGlobs())
 	}
-	if off, err := newFrontmatterConfig(false, nil); err != nil || off != nil || off.matches("a.md") || off.tagValue() != "" {
+	if off, err := newFrontmatterConfig(false, nil); err != nil || off != nil || off.matches("a.md") || len(off.sortedGlobs()) != 0 {
 		t.Fatalf("off = %v, %v", off, err)
 	}
 	if _, err := newFrontmatterConfig(true, []string{"[bad"}); err == nil {
@@ -444,7 +581,7 @@ func TestSyncFrontmatterReuploadsWhenTheSettingChanges(t *testing.T) {
 	if !slices.Equal(stack.putKeys, []string{"guide.md"}) {
 		t.Fatalf("uploaded %v", stack.putKeys)
 	}
-	if tags := indexTags(stack); tags[frontmatterTag] != "*.Rmd,*.markdown,*.md,*.mdx,*.qmd" {
+	if tags := indexTags(stack); tags[frontmatterTag] != `{"generation":1,"globs":["*.Rmd","*.markdown","*.md","*.mdx","*.qmd"]}` {
 		t.Fatalf("tags = %v", tags)
 	}
 	if !stack.frontmatter["guide.md"] || comparableMetadata(stack.metadata["guide.md"]["title"]) != "string:Guide" {
@@ -460,15 +597,69 @@ func TestSyncFrontmatterReuploadsWhenTheSettingChanges(t *testing.T) {
 		t.Fatalf("uploaded %v; stderr %q", stack.putKeys, stderr.String())
 	}
 
-	// Turning it off stores guide.md whole again and removes the tag.
+	// Turning it off stores guide.md whole again and records the change.
 	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs"); err != nil {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
 	if !slices.Equal(stack.putKeys, []string{"guide.md"}) || stack.frontmatter["guide.md"] {
 		t.Fatalf("uploaded %v", stack.putKeys)
 	}
-	if _, ok := indexTags(stack)[frontmatterTag]; ok {
-		t.Fatal("the tag was not removed")
+	if tag := indexTags(stack)[frontmatterTag]; tag != `{"generation":2,"globs":[]}` {
+		t.Fatalf("tag = %s", tag)
+	}
+}
+
+func TestSyncFrontmatterTogglesAreNotAnsweredByEarlierRequests(t *testing.T) {
+	// One file, so the batch a sync sends without --frontmatter is the same
+	// bytes each time; the stack answers a repeated key with its first result,
+	// as the API does, without storing anything.
+	dir, git := gitRepoForTest(t)
+	writeFiles(t, dir, map[string]string{"guide.md": "---\ntitle: Guide\n---\n# Guide\n"})
+	git("add", ".")
+	git("commit", "-q", "-m", "initial")
+	stack := newSyncStack()
+	a, stdout, stderr := startStack(t, stack)
+	for round, flags := range [][]string{nil, {"--frontmatter"}, nil, {"--frontmatter"}, nil} {
+		if err := runGv(a, stdout, stderr, append([]string{"sync", dir, "acme/docs"}, flags...)...); err != nil {
+			t.Fatalf("round %d: %v\n%s", round, err, stderr)
+		}
+		if want := len(flags) > 0; stack.frontmatter["guide.md"] != want {
+			t.Fatalf("round %d: stored with search_from frontmatter = %v, want %v", round, !want, want)
+		}
+		if _, ok := stack.metadata["guide.md"]["title"]; ok != (len(flags) > 0) {
+			t.Fatalf("round %d: metadata = %v", round, stack.metadata["guide.md"])
+		}
+	}
+}
+
+func TestSyncFrontmatterChangeKeepsTheCommitsChanges(t *testing.T) {
+	dir, git := gitRepoForTest(t)
+	writeFiles(t, dir, map[string]string{"notes.txt": "version one\n", "guide.md": "---\ntitle: Guide\n---\nbody\n"})
+	git("add", ".")
+	git("commit", "-q", "-m", "initial")
+	stack := newSyncStack()
+	a, stdout, stderr := startStack(t, stack)
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	// Same size and modification time: only the commit range shows the change.
+	path := filepath.Join(dir, "notes.txt")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFiles(t, dir, map[string]string{"notes.txt": "version two\n"})
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	git("commit", "-q", "-am", "edit")
+	stack.putKeys = nil
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs", "--frontmatter"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	slices.Sort(stack.putKeys)
+	if !slices.Equal(stack.putKeys, []string{"guide.md", "notes.txt"}) || stack.objects["notes.txt"] != "version two\n" {
+		t.Fatalf("uploaded %v; notes.txt = %q", stack.putKeys, stack.objects["notes.txt"])
 	}
 }
 
@@ -493,7 +684,7 @@ func TestSyncFrontmatterOutsideGitComparesWhatEachDocumentHolds(t *testing.T) {
 	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs", "--frontmatter-glob", "other.*", "--dry-run"); err != nil {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
-	if got := stdout.String(); !strings.Contains(got, "+ guide.md") || strings.Contains(got, "other.md") || !strings.Contains(got, "~ tag sync.frontmatter=other.*") {
+	if got := stdout.String(); !strings.Contains(got, "+ guide.md") || strings.Contains(got, "other.md") || !strings.Contains(got, `~ tag sync.frontmatter={"generation":2,"globs":["other.*"]}`) {
 		t.Fatalf("plan = %q", got)
 	}
 }

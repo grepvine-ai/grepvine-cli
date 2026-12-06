@@ -47,6 +47,9 @@ type app struct {
 	// frontmatter is the --frontmatter setting of the upload or sync running,
 	// or nil when it is off.
 	frontmatter *frontmatterConfig
+	// uploadSalt, when set, makes the idempotency keys of an upload differ
+	// from those of an earlier upload of the same bytes.
+	uploadSalt string
 	// jsonOutput is the --json flag of upload and sync: report each refused
 	// document and, last, the totals as JSON lines on stdout.
 	jsonOutput  bool
