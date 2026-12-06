@@ -100,10 +100,13 @@ func (c *frontmatterConfig) sortedGlobs() []string {
 
 // frontmatterState is the sync.frontmatter tag: the patterns of the last
 // sync, and how many times the setting changed. The count makes each change
-// a request of its own, even one back to an earlier setting.
+// a request of its own, even one back to an earlier setting. Pending marks a
+// change a sync began and did not finish, so some documents may be stored
+// the new way and some the old.
 type frontmatterState struct {
 	Generation int64    `json:"generation"`
 	Globs      []string `json:"globs"`
+	Pending    bool     `json:"pending,omitempty"`
 	// unknown marks a tag gv cannot read, which counts as a change.
 	unknown bool
 }
@@ -127,14 +130,28 @@ func (s frontmatterState) tagValue() string {
 }
 
 // changedTo reports whether a sync with this setting has to look again at
-// what each document holds.
+// what each document holds: the setting differs from the last sync's, or a
+// change was left unfinished, whichever setting this sync asks for.
 func (s frontmatterState) changedTo(c *frontmatterConfig) bool {
-	return s.unknown || !slices.Equal(s.Globs, c.sortedGlobs())
+	return s.unknown || s.Pending || !slices.Equal(s.Globs, c.sortedGlobs())
 }
 
-// next is the tag a sync with this setting records.
-func (s frontmatterState) next(c *frontmatterConfig) frontmatterState {
-	return frontmatterState{Generation: s.Generation + 1, Globs: c.sortedGlobs()}
+// begin is the tag a sync records before it changes any document for this
+// setting. Finishing an unfinished change to the same setting keeps its
+// generation, so the resumed requests are the same; any other change takes
+// a new one.
+func (s frontmatterState) begin(c *frontmatterConfig) frontmatterState {
+	globs := c.sortedGlobs()
+	generation := s.Generation + 1
+	if s.Pending && !s.unknown && slices.Equal(s.Globs, globs) {
+		generation = s.Generation
+	}
+	return frontmatterState{Generation: generation, Globs: globs, Pending: true}
+}
+
+// finished is the tag a sync records once every document matches.
+func (s frontmatterState) finished() frontmatterState {
+	return frontmatterState{Generation: s.Generation, Globs: s.Globs}
 }
 
 // matches reports whether a key names a file whose frontmatter is read. A

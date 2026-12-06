@@ -67,7 +67,9 @@ block are searched from the line after it, and the block's fields are stored
 as metadata beside path, size and mtime. Sync records the patterns in the
 index's sync.frontmatter tag. When they differ from the last sync's, including
 turning --frontmatter on or off, it compares the whole directory and also
-uploads the files whose frontmatter fields or search start would change.
+uploads the files whose frontmatter fields or search start would change. If
+such a sync stops partway, the next sync compares every file again, whichever
+setting it asks for.
 ` + frontmatterHelp,
 		Args: cobra.ExactArgs(2),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -129,16 +131,16 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 	// looks at what each document was stored with.
 	a.uploadSalt = ""
 	recorded, hasRecorded := current.Tags[frontmatterTag]
-	frontmatterState := parseFrontmatterState(recorded, hasRecorded)
-	frontmatterChanged := frontmatterState.changedTo(a.frontmatter)
-	var frontmatterNext string
+	recordedState := parseFrontmatterState(recorded, hasRecorded)
+	frontmatterChanged := recordedState.changedTo(a.frontmatter)
+	var frontmatterBegun frontmatterState
 	if frontmatterChanged {
-		frontmatterNext = frontmatterState.next(a.frontmatter).tagValue()
+		frontmatterBegun = recordedState.begin(a.frontmatter)
 		// The uploads of a change of setting are requests of their own: a file
 		// that goes back to how it was stored before is sent again, not
-		// answered with that earlier request's result. Their keys stay the
-		// same until the tag moves, so an interrupted sync resumes them.
-		a.uploadSalt = "sync.frontmatter\x00" + recorded + "\x00" + frontmatterNext
+		// answered with that earlier request's result. A sync that finishes
+		// an interrupted change to the same setting presents the same keys.
+		a.uploadSalt = "sync.frontmatter\x00" + frontmatterBegun.tagValue()
 	}
 	repo, err := a.detectGit(ctx, directory, notice)
 	if err != nil {
@@ -195,7 +197,7 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 			if frontmatterChanged {
 				// The commits say which files changed; the comparison adds
 				// the files whose stored fields or search start change.
-				notice("notice: the --frontmatter setting differs from the last sync's; comparing the whole directory as well")
+				notice("notice: the --frontmatter setting differs from the last sync's, or its last change did not finish; comparing the whole directory as well")
 				compared, err := a.planTwoWay(ctx, client, organization, index, trackedFiles(repo, directory), true, warn)
 				if err != nil {
 					return err
@@ -215,7 +217,7 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 		patch = gitTagPatch(current.Tags, head, branch)
 	}
 	if frontmatterChanged {
-		patch[frontmatterTag] = nilString(frontmatterNext)
+		patch[frontmatterTag] = nilString(frontmatterBegun.finished().tagValue())
 	}
 	status.scanFinished(int64(len(plan.uploads)))
 
@@ -240,6 +242,16 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 	// could otherwise remove the old name of a rename whose new name is not
 	// there, and a refused deletion stops it before the tags, which would
 	// otherwise record a commit the index does not match.
+	//
+	// A change of the --frontmatter setting is marked unfinished before any
+	// document changes, so if the sync stops partway, the next one compares
+	// every document again, even if it asks for the earlier setting at the
+	// same commit.
+	if frontmatterChanged {
+		if err := updateSyncTags(ctx, client, organization, index, httpapi.IndexTagChanges{frontmatterTag: nilString(frontmatterBegun.tagValue())}); err != nil {
+			return err
+		}
+	}
 	if len(plan.uploads) > 0 {
 		if err := a.uploadFiles(ctx, organization, index, status, true, plan.produce, encodeUploads); err != nil {
 			if _, ok := errors.AsType[*rejectedError](err); ok {

@@ -370,7 +370,11 @@ func TestFrontmatterStateTellsSettingsApart(t *testing.T) {
 	if state.changedTo(nil) || !state.changedTo(one) {
 		t.Fatal("an index without the tag compares as off")
 	}
-	recorded := state.next(one).tagValue()
+	begun := state.begin(one)
+	if got := begun.tagValue(); got != `{"generation":1,"globs":["a,b"],"pending":true}` {
+		t.Fatalf("begun tag = %s", got)
+	}
+	recorded := begun.finished().tagValue()
 	if recorded != `{"generation":1,"globs":["a,b"]}` {
 		t.Fatalf("tag = %s", recorded)
 	}
@@ -378,8 +382,22 @@ func TestFrontmatterStateTellsSettingsApart(t *testing.T) {
 	if parsed.changedTo(one) || !parsed.changedTo(two) || !parsed.changedTo(nil) {
 		t.Fatal("one pattern with a comma and two patterns compared the same")
 	}
-	if off := parsed.next(nil).tagValue(); off != `{"generation":2,"globs":[]}` {
+	if off := parsed.begin(nil).finished().tagValue(); off != `{"generation":2,"globs":[]}` {
 		t.Fatalf("off tag = %s", off)
+	}
+
+	// An unfinished change counts as a change whatever the setting asked for.
+	// Finishing it keeps its generation; going back to the earlier setting
+	// takes a new one.
+	pending := parseFrontmatterState(parsed.begin(nil).tagValue(), true)
+	if !pending.changedTo(nil) || !pending.changedTo(one) {
+		t.Fatal("an unfinished change did not count as a change")
+	}
+	if resumed := pending.begin(nil); resumed.Generation != 2 {
+		t.Fatalf("resuming took generation %d", resumed.Generation)
+	}
+	if reverted := pending.begin(one); reverted.Generation != 3 {
+		t.Fatalf("going back took generation %d", reverted.Generation)
 	}
 	if unknown := parseFrontmatterState("*.md", true); !unknown.changedTo(nil) || !unknown.changedTo(one) {
 		t.Fatal("a tag gv cannot read did not count as a change")
@@ -629,6 +647,55 @@ func TestSyncFrontmatterTogglesAreNotAnsweredByEarlierRequests(t *testing.T) {
 		if _, ok := stack.metadata["guide.md"]["title"]; ok != (len(flags) > 0) {
 			t.Fatalf("round %d: metadata = %v", round, stack.metadata["guide.md"])
 		}
+	}
+}
+
+func TestSyncFrontmatterFinishesAnInterruptedChange(t *testing.T) {
+	dir, git := gitRepoForTest(t)
+	writeFiles(t, dir, map[string]string{
+		"guide.md": "---\ntitle: Guide\n---\nbody\n",
+		"other.md": "---\ntitle: Other\n---\nbody\n",
+	})
+	git("add", ".")
+	git("commit", "-q", "-m", "initial")
+	stack := newSyncStack()
+	a, stdout, stderr := startStack(t, stack)
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+
+	// The change stops partway: guide.md is stored the new way, other.md is
+	// refused, and the sync ends before it moves the tags.
+	stack.refuse = map[string]bool{"other.md": true}
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs", "--frontmatter"); err == nil {
+		t.Fatal("the sync with a refused document succeeded")
+	}
+	if !stack.frontmatter["guide.md"] {
+		t.Fatal("guide.md was not stored with the new setting")
+	}
+	if tag := indexTags(stack)[frontmatterTag]; tag != `{"generation":1,"globs":["*.Rmd","*.markdown","*.md","*.mdx","*.qmd"],"pending":true}` {
+		t.Fatalf("tag = %s", tag)
+	}
+
+	// Going back to the earlier setting at the same commit is not "already up
+	// to date": guide.md is stored the old way again.
+	stack.refuse = nil
+	stack.putKeys = nil
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	if strings.Contains(stderr.String(), "already up to date") || !slices.Equal(stack.putKeys, []string{"guide.md"}) || stack.frontmatter["guide.md"] {
+		t.Fatalf("uploaded %v; guide.md with frontmatter = %v; stderr %q", stack.putKeys, stack.frontmatter["guide.md"], stderr.String())
+	}
+	if _, ok := stack.metadata["guide.md"]["title"]; ok {
+		t.Fatalf("guide.md kept its frontmatter fields: %v", stack.metadata["guide.md"])
+	}
+	if tag := indexTags(stack)[frontmatterTag]; tag != `{"generation":2,"globs":[]}` {
+		t.Fatalf("tag = %s", tag)
+	}
+	// Now the index matches, and the next sync has nothing to do.
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs"); err != nil || !strings.Contains(stderr.String(), "already up to date") {
+		t.Fatalf("%v; stderr %q", err, stderr.String())
 	}
 }
 
