@@ -29,8 +29,11 @@ type app struct {
 	configPath string
 	// profile is the --profile flag: the profile of the configuration file
 	// gv uses.
-	profile    string
-	httpClient *http.Client
+	profile string
+	// createProfile lets a command that saves settings, such as gv login,
+	// select a profile the configuration file does not define yet.
+	createProfile bool
+	httpClient    *http.Client
 	// isTTY reports whether stderr is a terminal, which decides whether a
 	// progress line is drawn. stdoutTTY decides how search results are laid
 	// out and whether they are colored.

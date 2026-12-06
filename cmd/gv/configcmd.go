@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -139,13 +141,16 @@ $XDG_CONFIG_HOME/grepvine/gv.yaml, else ~/.config/grepvine/gv.yaml. The file is
 optional: environment variables override its settings, and can stand in for it.
 
 The file holds named profiles, each with its own settings. gv uses the profile
-passed with --profile, else $GREPVINE_PROFILE, else the profile named default.`,
+passed with --profile, else $GREPVINE_PROFILE, else the profile named default.
+gv login --profile NAME and gv config set --profile NAME add the profile when
+it is new; other commands refuse a profile the file does not define.`,
 	}
 	command.AddCommand(
 		newConfigListCommand(a),
 		newConfigGetCommand(a),
 		newConfigSetCommand(a),
 		newConfigUnsetCommand(a),
+		newConfigListProfilesCommand(a),
 	)
 	return command
 }
@@ -157,15 +162,14 @@ func newConfigListCommand(a *app) *cobra.Command {
 		Short:   "Show every setting, its value and where the value comes from",
 		Args:    cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			file, _, err := a.loadConfigFile()
+			file, path, err := a.loadConfigFile()
 			if err != nil {
 				return err
 			}
-			profile, profileSource, err := a.selectedProfile()
+			cfg, profile, profileSource, err := a.profileSettings(file, path)
 			if err != nil {
 				return err
 			}
-			cfg := file.Profiles[profile]
 			table := tabwriter.NewWriter(a.stdout, 0, 8, 2, ' ', 0)
 			fmt.Fprintln(table, "KEY\tVALUE\tSOURCE")
 			fmt.Fprintf(table, "profile\t%s\t%s\n", profile, profileSource)
@@ -220,6 +224,8 @@ value from standard input, which keeps an API key out of your shell history.`,
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeConfigKey,
 		RunE: func(_ *cobra.Command, args []string) error {
+			// Saving a setting with --profile adds the profile when it is new.
+			a.createProfile = true
 			key, err := lookupConfigKey(args[0])
 			if err != nil {
 				return err
@@ -272,6 +278,24 @@ func newConfigUnsetCommand(a *app) *cobra.Command {
 				return err
 			}
 			a.warnIfEnvironmentOverrides(key)
+			return nil
+		},
+	}
+}
+
+func newConfigListProfilesCommand(a *app) *cobra.Command {
+	return &cobra.Command{
+		Use:   "list-profiles",
+		Short: "Print the name of each profile in the configuration file",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			file, _, err := a.loadConfigFile()
+			if err != nil {
+				return err
+			}
+			for _, name := range slices.Sorted(maps.Keys(file.Profiles)) {
+				fmt.Fprintln(a.stdout, name)
+			}
 			return nil
 		},
 	}

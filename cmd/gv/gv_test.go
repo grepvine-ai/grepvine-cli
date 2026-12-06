@@ -534,6 +534,23 @@ func TestDeviceLoginCapturesEnvironmentEndpoint(t *testing.T) {
 	if !strings.Contains(stdout.String(), "all organizations · all indexes · search, read · until 2026-11-25") {
 		t.Fatalf("stdout=%q", stdout.String())
 	}
+
+	// Logging in with a new profile adds it and keeps the others.
+	command := newRootCommand(a)
+	command.SetArgs([]string{"login", "--profile", "stage"})
+	if err := command.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	file, _, err := a.loadConfigFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stage := file.Profiles["stage"]; stage.APIKey != "secret-device-key" || stage.Endpoint != server.URL+"/v1" || stage.Organization != "" {
+		t.Fatalf("stage profile = %+v", stage)
+	}
+	if file.Profiles[defaultProfile].Organization != "acme" {
+		t.Fatalf("default profile = %+v", file.Profiles[defaultProfile])
+	}
 }
 
 func TestRecursiveUploadPreservesNamesMetadataEmptyFilesAndRetries(t *testing.T) {
@@ -2163,7 +2180,7 @@ func TestConfigProfiles(t *testing.T) {
 	a.getenv = func(name string) string { return env[name] }
 	execute := func(args ...string) error {
 		stdout.Reset()
-		a.profile = ""
+		a.profile, a.createProfile = "", false
 		command := newRootCommand(a)
 		command.SetArgs(args)
 		return command.Execute()
@@ -2212,6 +2229,20 @@ func TestConfigProfiles(t *testing.T) {
 		t.Fatalf("config ls without a profile = %q", got)
 	}
 
+	if err := execute("config", "list-profiles"); err != nil {
+		t.Fatal(err)
+	}
+	if got := stdout.String(); got != "default\nstage\n" {
+		t.Fatalf("list-profiles = %q", got)
+	}
+	if err := execute("config", "get", "organization", "--profile", "ghost"); err == nil || !strings.Contains(err.Error(), `no profile "ghost"`) || !strings.Contains(err.Error(), "profiles: default, stage") {
+		t.Fatalf("unknown profile error = %v", err)
+	}
+	env["GREPVINE_PROFILE"] = "ghost"
+	if err := execute("config", "ls"); err == nil || !strings.Contains(err.Error(), `no profile "ghost"`) {
+		t.Fatalf("unknown GREPVINE_PROFILE error = %v", err)
+	}
+	delete(env, "GREPVINE_PROFILE")
 	if err := execute("config", "get", "organization", "--profile", "bad/name"); err == nil || !strings.Contains(err.Error(), "may contain only") {
 		t.Fatalf("invalid profile name error = %v", err)
 	}

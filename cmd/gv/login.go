@@ -36,6 +36,8 @@ the agent may do.`,
   gv login --org acme --agent ci --permission search --permission read`,
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
+			// Logging in with --profile adds the profile when it is new.
+			a.createProfile = true
 			request, err := scope.request(name, time.Now())
 			if err != nil {
 				return err

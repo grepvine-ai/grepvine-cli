@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -133,11 +135,27 @@ func (a *app) loadConfig() (config, string, error) {
 	if err != nil {
 		return config{}, path, err
 	}
-	name, _, err := a.selectedProfile()
+	cfg, _, _, err := a.profileSettings(file, path)
+	return cfg, path, err
+}
+
+// profileSettings returns the settings of the selected profile, its name and
+// what selects it. A profile the file does not define is refused, unless it
+// is the default profile or the command creates it (a.createProfile).
+func (a *app) profileSettings(file configFile, path string) (cfg config, name, source string, err error) {
+	name, source, err = a.selectedProfile()
 	if err != nil {
-		return config{}, path, err
+		return config{}, "", "", err
 	}
-	return file.Profiles[name], path, nil
+	cfg, ok := file.Profiles[name]
+	if !ok && name != defaultProfile && !a.createProfile {
+		available := "none"
+		if len(file.Profiles) > 0 {
+			available = strings.Join(slices.Sorted(maps.Keys(file.Profiles)), ", ")
+		}
+		return config{}, "", "", fmt.Errorf("no profile %q in %s (profiles: %s); create it with gv login --profile %s", name, path, available, name)
+	}
+	return cfg, name, source, nil
 }
 
 // saveConfig replaces the settings of the selected profile, keeping the
