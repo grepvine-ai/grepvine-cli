@@ -33,7 +33,8 @@ With --agent, the key acts as that agent of --org: it does what both you and
 the agent may do.`,
 		Example: `  gv login
   gv login --org acme --index docs --permission search --permission read --expires 30d
-  gv login --org acme --agent ci --permission search --permission read`,
+  gv login --org acme --agent ci --permission search --permission read
+  gv login --profile stage`,
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			// Logging in with --profile adds the profile when it is new.

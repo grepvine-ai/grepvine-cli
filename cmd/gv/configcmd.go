@@ -143,7 +143,8 @@ optional: environment variables override its settings, and can stand in for it.
 The file holds named profiles, each with its own settings. gv uses the profile
 passed with --profile, else $GREPVINE_PROFILE, else the profile named default.
 gv login --profile NAME and gv config set --profile NAME add the profile when
-it is new; other commands refuse a profile the file does not define.`,
+it is new; other commands refuse a profile the file does not define. A profile
+left with no settings, by gv logout or gv config unset, is removed.`,
 	}
 	command.AddCommand(
 		newConfigListCommand(a),

@@ -50,9 +50,10 @@ gv config unset endpoint
 
 ### Profiles
 
-The configuration file holds named profiles, each with its own endpoint, key and default organization. `gv` uses the profile passed with `--profile`, else `GREPVINE_PROFILE`, else the profile named `default`. `gv login --profile NAME` and `gv config set --profile NAME` add the profile when it is new; other commands refuse a profile the file does not define.
+The configuration file holds named profiles, each with its own endpoint, key and default organization. `gv` uses the profile passed with `--profile`, else `GREPVINE_PROFILE`, else the profile named `default`. `gv login --profile NAME` and `gv config set --profile NAME` add the profile when it is new; other commands refuse a profile the file does not define. A profile whose last setting is removed, by `gv logout` or `gv config unset`, is removed too.
 
 ```sh
+gv config set --profile stage endpoint https://stage.example.com
 gv login --profile stage
 gv config set --profile stage organization example
 gv config list-profiles              # the name of each profile

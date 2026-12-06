@@ -42,17 +42,18 @@ const defaultProfile = "default"
 var configDefaults = config{Endpoint: defaultEndpoint}
 
 // resolvedConfigPath returns the configuration file: --config, else gv.yaml
-// in the grepvine directory under $XDG_CONFIG_HOME or ~/.config.
+// in the grepvine directory under $XDG_CONFIG_HOME (when absolute, as the XDG
+// specification asks) or ~/.config.
 func (a *app) resolvedConfigPath() (string, error) {
 	if a.configPath != "" {
 		return a.configPath, nil
 	}
-	if xdg := strings.TrimSpace(a.getenv("XDG_CONFIG_HOME")); xdg != "" {
+	if xdg := strings.TrimSpace(a.getenv("XDG_CONFIG_HOME")); filepath.IsAbs(xdg) {
 		return filepath.Join(xdg, "grepvine", "gv.yaml"), nil
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return "", fmt.Errorf("find home directory: %w", err)
+		return "", fmt.Errorf("find home directory: %w; set HOME or XDG_CONFIG_HOME, or pass --config", err)
 	}
 	return filepath.Join(home, ".config", "grepvine", "gv.yaml"), nil
 }
@@ -72,6 +73,16 @@ func (a *app) selectedProfile() (name, source string, err error) {
 		return "", "", fmt.Errorf("%s: %w", source, err)
 	}
 	return name, source, nil
+}
+
+// profileFlag returns " --profile NAME" for the selected profile, to add to
+// a suggested gv command, or nothing for the default profile.
+func (a *app) profileFlag() string {
+	name, _, err := a.selectedProfile()
+	if err != nil || name == defaultProfile {
+		return ""
+	}
+	return " --profile " + name
 }
 
 // profileNamePattern is what a profile name may be: letters, digits, '_'
@@ -102,33 +113,111 @@ func readConfigFile(path string) (configFile, error) {
 	if info.Mode().Perm()&0o077 != 0 {
 		return configFile{}, fmt.Errorf("configuration %s must have mode 0600", path)
 	}
-	var file configFile
-	decoder := yaml.NewDecoder(bytes.NewReader(data))
-	decoder.KnownFields(true)
-	// An empty file is a valid, empty configuration.
-	if err := decoder.Decode(&file); err != nil && !errors.Is(err, io.EOF) {
-		return configFile{}, fmt.Errorf("parse configuration %s: %w", path, err)
+	file, err := parseConfigFile(data)
+	if err != nil {
+		return configFile{}, fmt.Errorf("configuration %s: %w", path, err)
 	}
-	for name := range file.Profiles {
-		if err := validateProfileName(name); err != nil {
-			return configFile{}, fmt.Errorf("configuration %s: %w", path, err)
+	return file, nil
+}
+
+// parseConfigFile decodes the configuration file, checking its keys first so
+// that a mistake is reported in the file's own terms.
+func parseConfigFile(data []byte) (configFile, error) {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	var raw map[string]any
+	// An empty file is a valid, empty configuration.
+	if err := decoder.Decode(&raw); err != nil {
+		if errors.Is(err, io.EOF) {
+			return configFile{}, nil
 		}
+		return configFile{}, fmt.Errorf("parse YAML: %w", err)
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		return configFile{}, errors.New("holds more than one YAML document; keep one")
+	}
+	for key := range raw {
+		if key == "profiles" {
+			continue
+		}
+		if _, err := lookupConfigKey(key); err == nil {
+			return configFile{}, fmt.Errorf("setting %q is outside profiles; move the settings under \"profiles: default:\"", key)
+		}
+		return configFile{}, fmt.Errorf("unknown key %q; the file holds only \"profiles\"", key)
+	}
+	profiles, ok := raw["profiles"].(map[string]any)
+	if raw["profiles"] != nil && !ok {
+		return configFile{}, errors.New("profiles must map profile names to settings")
+	}
+	for name, settings := range profiles {
+		if err := validateProfileName(name); err != nil {
+			return configFile{}, err
+		}
+		values, ok := settings.(map[string]any)
+		if settings != nil && !ok {
+			return configFile{}, fmt.Errorf("profile %q must map settings to values", name)
+		}
+		for key, value := range values {
+			if _, err := lookupConfigKey(key); err != nil {
+				return configFile{}, fmt.Errorf("profile %q: %w", name, err)
+			}
+			if _, ok := value.(string); !ok && value != nil {
+				return configFile{}, fmt.Errorf("profile %q: %s must be a string", name, key)
+			}
+		}
+	}
+	var file configFile
+	if err := yaml.Unmarshal(data, &file); err != nil {
+		return configFile{}, fmt.Errorf("parse YAML: %w", err)
 	}
 	return file, nil
 }
 
 // loadConfigFile reads the configuration file and returns it with its path.
+// When no file is named and no home directory is known, there is no file:
+// the path is empty and the environment alone configures gv.
 func (a *app) loadConfigFile() (configFile, string, error) {
 	path, err := a.resolvedConfigPath()
 	if err != nil {
-		return configFile{}, "", err
+		return configFile{}, "", nil //nolint:nilerr // no home directory means no file: the environment alone configures gv, and saveConfig reports the error
 	}
 	file, err := readConfigFile(path)
+	if err == nil && a.configPath == "" {
+		a.noteMovedConfig(path)
+	}
 	return file, path, err
 }
 
+// noteMovedConfig tells the user, once, about settings gv no longer reads:
+// the file of earlier releases and GREPVINE_CONFIG.
+func (a *app) noteMovedConfig(path string) {
+	if a.notedMovedConfig {
+		return
+	}
+	a.notedMovedConfig = true
+	if fileExists(path) {
+		return
+	}
+	if old := a.getenv("GREPVINE_CONFIG"); old != "" {
+		fmt.Fprintf(a.stderr, "Note: GREPVINE_CONFIG is no longer read; pass --config %s, or move its settings under \"profiles: default:\" in %s.\n", old, path)
+		return
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return
+	}
+	if old := filepath.Join(home, ".grepvine", "config.yaml"); fileExists(old) {
+		fmt.Fprintf(a.stderr, "Note: gv no longer reads %s; move its settings under \"profiles: default:\" in %s, or run gv login.\n", old, path)
+	}
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
 // loadConfig returns the settings of the selected profile and the file's
-// path. A profile the file does not define has no settings yet.
+// path.
 func (a *app) loadConfig() (config, string, error) {
 	file, path, err := a.loadConfigFile()
 	if err != nil {
@@ -147,19 +236,29 @@ func (a *app) profileSettings(file configFile, path string) (cfg config, name, s
 		return config{}, "", "", err
 	}
 	cfg, ok := file.Profiles[name]
-	if !ok && name != defaultProfile && !a.createProfile {
-		available := "none"
-		if len(file.Profiles) > 0 {
-			available = strings.Join(slices.Sorted(maps.Keys(file.Profiles)), ", ")
-		}
-		return config{}, "", "", fmt.Errorf("no profile %q in %s (profiles: %s); create it with gv login --profile %s", name, path, available, name)
+	if ok || name == defaultProfile || a.createProfile {
+		return cfg, name, source, nil
 	}
-	return cfg, name, source, nil
+	available := "none"
+	if len(file.Profiles) > 0 {
+		available = strings.Join(slices.Sorted(maps.Keys(file.Profiles)), ", ")
+	}
+	where := path
+	if where == "" {
+		where = "the configuration (no file: set HOME or XDG_CONFIG_HOME, or pass --config)"
+	}
+	if source == "GREPVINE_PROFILE" {
+		return config{}, "", "", fmt.Errorf("no profile %q (from GREPVINE_PROFILE) in %s (profiles: %s); unset GREPVINE_PROFILE or create it with gv login --profile %s", name, where, available, name)
+	}
+	return config{}, "", "", fmt.Errorf("no profile %q in %s (profiles: %s); create it with gv login --profile %s", name, where, available, name)
 }
 
 // saveConfig replaces the settings of the selected profile, keeping the
 // other profiles. A profile left with no settings is removed.
 func (a *app) saveConfig(cfg config) error {
+	if _, err := a.resolvedConfigPath(); err != nil {
+		return err
+	}
 	file, path, err := a.loadConfigFile()
 	if err != nil {
 		return err

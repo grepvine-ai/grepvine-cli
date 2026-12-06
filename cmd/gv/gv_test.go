@@ -2348,3 +2348,179 @@ func TestPutAndDeleteSeveralDocuments(t *testing.T) {
 		t.Fatalf("delete --json output = %q", stdout.String())
 	}
 }
+
+// TestConfigFileMistakes reads files with mistakes and checks that each error
+// names the mistake in the file's own terms.
+func TestConfigFileMistakes(t *testing.T) {
+	for _, test := range []struct{ content, want string }{
+		{"api_key: k\norganization: o\n", `setting "api_key" is outside profiles; move the settings under "profiles: default:"`},
+		{"flavor: blue\n", `unknown key "flavor"; the file holds only "profiles"`},
+		{"profiles:\n  default:\n    org: o\n", `profile "default": unknown configuration key "org"`},
+		{"profiles:\n  prod.eu:\n    organization: o\n", `profile name "prod.eu"`},
+		{"profiles:\n  default:\n    organization: [a]\n", `profile "default": organization must be a string`},
+		{"profiles:\n  default: {}\n---\napi_key: k\n", "more than one YAML document"},
+		{"profiles: [a]\n", "profiles must map profile names to settings"},
+	} {
+		path := filepath.Join(t.TempDir(), "gv.yaml")
+		if err := os.WriteFile(path, []byte(test.content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readConfigFile(path); err == nil || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "main.") {
+			t.Errorf("%q: error = %v, want %q", test.content, err, test.want)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "gv.yaml")
+	if err := os.WriteFile(path, []byte("profiles:\n  default:\n  stage:\n    organization: o\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if file, err := readConfigFile(path); err != nil || file.Profiles["stage"].Organization != "o" {
+		t.Fatalf("valid file = %+v, %v", file, err)
+	}
+}
+
+// TestConfigWithoutHome runs gv with neither HOME nor XDG_CONFIG_HOME: the
+// environment alone configures it, and saving asks for a place to save.
+func TestConfigWithoutHome(t *testing.T) {
+	a, stdout, _ := testApp(t, "")
+	a.configPath = ""
+	env := map[string]string{"GREPVINE_API_KEY": "environment-key-123456789", "XDG_CONFIG_HOME": "relative"}
+	a.getenv = func(name string) string { return env[name] }
+	t.Setenv("HOME", "")
+	execute := func(args ...string) error {
+		stdout.Reset()
+		a.profile, a.createProfile = "", false
+		command := newRootCommand(a)
+		command.SetArgs(args)
+		return command.Execute()
+	}
+	if err := execute("config", "get", "api_key"); err != nil || !strings.HasPrefix(stdout.String(), "environm") {
+		t.Fatalf("config get without a home: %q, %v", stdout.String(), err)
+	}
+	if err := execute("config", "set", "organization", "acme"); err == nil || !strings.Contains(err.Error(), "set HOME or XDG_CONFIG_HOME, or pass --config") {
+		t.Fatalf("config set without a home error = %v", err)
+	}
+	if err := execute("config", "get", "api_key", "--profile", "stage"); err == nil || !strings.Contains(err.Error(), "no file") {
+		t.Fatalf("named profile without a home error = %v", err)
+	}
+}
+
+// TestProfileSelection checks the commands around profiles: an unknown
+// profile is refused before any request, GREPVINE_PROFILE is named in the
+// error, and logout keeps the other profiles.
+func TestProfileSelection(t *testing.T) {
+	a, stdout, stderr := testApp(t, "http://127.0.0.1:1/v1")
+	env := map[string]string{}
+	a.getenv = func(name string) string { return env[name] }
+	execute := func(args ...string) error {
+		stdout.Reset()
+		stderr.Reset()
+		a.profile, a.createProfile = "", false
+		command := newRootCommand(a)
+		command.SetArgs(args)
+		return command.Execute()
+	}
+	if err := execute("config", "set", "api_key", "default-key"); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute("config", "set", "--profile", "stage", "api_key", "stage-key"); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute("config", "set", "--profile", "stage", "organization", "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute("whoami", "--profile", "ghost"); err == nil || !strings.Contains(err.Error(), `no profile "ghost" in`) || !strings.Contains(err.Error(), "gv login --profile ghost") {
+		t.Fatalf("whoami with an unknown profile error = %v", err)
+	}
+	env["GREPVINE_PROFILE"] = "ghost"
+	if err := execute("whoami"); err == nil || !strings.Contains(err.Error(), `no profile "ghost" (from GREPVINE_PROFILE)`) || !strings.Contains(err.Error(), "unset GREPVINE_PROFILE") {
+		t.Fatalf("whoami with an unknown GREPVINE_PROFILE error = %v", err)
+	}
+	env["GREPVINE_PROFILE"] = "bad.name"
+	if err := execute("whoami"); err == nil || !strings.Contains(err.Error(), "GREPVINE_PROFILE: profile name") {
+		t.Fatalf("invalid GREPVINE_PROFILE error = %v", err)
+	}
+	delete(env, "GREPVINE_PROFILE")
+
+	// Logging out of stage keeps the default profile and stage's organization.
+	if err := execute("logout", "--profile", "stage"); err != nil {
+		t.Fatal(err)
+	}
+	file, _, err := a.loadConfigFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.Profiles[defaultProfile].APIKey != "default-key" || file.Profiles["stage"] != (config{Organization: "acme"}) {
+		t.Fatalf("after logout --profile stage: %+v", file.Profiles)
+	}
+	// A profile left with no settings is removed.
+	if err := execute("config", "unset", "--profile", "stage", "organization"); err != nil {
+		t.Fatal(err)
+	}
+	if file, _, _ = a.loadConfigFile(); len(file.Profiles) != 1 {
+		t.Fatalf("after unsetting stage's last setting: %+v", file.Profiles)
+	}
+
+	// The not-logged-in hint names the profile GREPVINE_PROFILE selects.
+	if err := execute("config", "set", "--profile", "ci", "organization", "acme"); err != nil {
+		t.Fatal(err)
+	}
+	env["GREPVINE_PROFILE"] = "ci"
+	if err := execute("whoami"); err == nil || !strings.Contains(err.Error(), "run `gv login --profile ci`") {
+		t.Fatalf("not logged in error = %v", err)
+	}
+}
+
+// TestMovedConfigNote tells a user upgrading from an earlier release where
+// the settings go now.
+func TestMovedConfigNote(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	old := filepath.Join(home, ".grepvine", "config.yaml")
+	if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, []byte("api_key: k\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, _, stderr := testApp(t, "")
+	a.configPath = ""
+	env := map[string]string{}
+	a.getenv = func(name string) string { return env[name] }
+	if _, _, err := a.loadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.loadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if got := stderr.String(); strings.Count(got, "Note:") != 1 || !strings.Contains(got, "no longer reads "+old) {
+		t.Fatalf("note = %q", got)
+	}
+
+	b, _, stderr := testApp(t, "")
+	b.configPath = ""
+	b.getenv = func(name string) string {
+		if name == "GREPVINE_CONFIG" {
+			return "/etc/ci/gv.yaml"
+		}
+		return ""
+	}
+	if _, _, err := b.loadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if got := stderr.String(); !strings.Contains(got, "GREPVINE_CONFIG is no longer read; pass --config /etc/ci/gv.yaml") {
+		t.Fatalf("GREPVINE_CONFIG note = %q", got)
+	}
+
+	// Once the new file exists, there is nothing to say.
+	c, _, stderr := testApp(t, "")
+	c.configPath = ""
+	c.getenv = func(string) string { return "" }
+	if err := c.saveConfig(config{Organization: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	c.notedMovedConfig = false
+	stderr.Reset()
+	if _, _, err := c.loadConfig(); err != nil || stderr.Len() != 0 {
+		t.Fatalf("note after the new file exists: %q, %v", stderr.String(), err)
+	}
+}

@@ -33,7 +33,10 @@ type app struct {
 	// createProfile lets a command that saves settings, such as gv login,
 	// select a profile the configuration file does not define yet.
 	createProfile bool
-	httpClient    *http.Client
+	// notedMovedConfig records that gv has told the user about settings it
+	// no longer reads, so the note shows once.
+	notedMovedConfig bool
+	httpClient       *http.Client
 	// isTTY reports whether stderr is a terminal, which decides whether a
 	// progress line is drawn. stdoutTTY decides how search results are laid
 	// out and whether they are colored.
