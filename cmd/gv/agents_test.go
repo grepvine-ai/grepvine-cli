@@ -130,7 +130,7 @@ func TestAgentSecretPrecedence(t *testing.T) {
 		{env: map[string]string{"GREPVINE_API_KEY": "k", "GREPVINE_AGENT_SECRET": "s"}, err: "GREPVINE_API_KEY and GREPVINE_AGENT_SECRET are set"},
 	}
 	for i, c := range cases {
-		if err := saveConfig(a.configPath, c.file); err != nil {
+		if err := a.saveConfig(c.file); err != nil {
 			t.Fatal(err)
 		}
 		env = c.env

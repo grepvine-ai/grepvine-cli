@@ -75,7 +75,7 @@ func testApp(t *testing.T, endpoint string) (*app, *bytes.Buffer, *bytes.Buffer)
 			}
 			return ""
 		},
-		configPath: filepath.Join(t.TempDir(), ".grepvine", "config.yaml"),
+		configPath: filepath.Join(t.TempDir(), "grepvine", "gv.yaml"),
 		httpClient: http.DefaultClient,
 		open:       func(string) error { return nil },
 		sleep:      func(context.Context, time.Duration) error { return nil },
@@ -85,7 +85,7 @@ func testApp(t *testing.T, endpoint string) (*app, *bytes.Buffer, *bytes.Buffer)
 
 func TestConfigPrecedenceAndPermissions(t *testing.T) {
 	a, _, _ := testApp(t, "https://environment.example/v1/")
-	if err := saveConfig(a.configPath, config{Endpoint: "https://config.example/v1", APIKey: "saved"}); err != nil {
+	if err := a.saveConfig(config{Endpoint: "https://config.example/v1", APIKey: "saved"}); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(a.configPath)
@@ -136,7 +136,7 @@ func TestDefaultOrganization(t *testing.T) {
 		return command.Execute()
 	}
 
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := execute("index", "info", "docs"); err == nil || !strings.Contains(err.Error(), "set a default organization") {
@@ -146,7 +146,7 @@ func TestDefaultOrganization(t *testing.T) {
 		t.Fatalf("ls without a default error = %v", err)
 	}
 
-	if err := saveConfig(a.configPath, config{APIKey: "test-key", Organization: "acme"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key", Organization: "acme"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := execute("index", "create", "docs"); err != nil {
@@ -194,7 +194,7 @@ func TestCLIAgainstInProcessService(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	source := filepath.Join(t.TempDir(), "café.txt")
@@ -247,7 +247,7 @@ func TestIndexCommandsListShowAndDescribe(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	execute := func(stdin string, args ...string) error {
@@ -373,7 +373,7 @@ func TestIndexCommandsKeepMixedCaseNames(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	execute := func(stdin string, args ...string) error {
@@ -426,7 +426,7 @@ func TestIndexRemoveConfirmsUnlessForced(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	execute := func(stdin string, args ...string) error {
@@ -513,7 +513,7 @@ func TestDeviceLoginCapturesEnvironmentEndpoint(t *testing.T) {
 	}))
 	defer server.Close()
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "old-key", Organization: "acme"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "old-key", Organization: "acme"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.login(t.Context(), &httpapi.DeviceAuthorizationRequest{APIKeyName: httpapi.NewOptString("gv")}); err != nil {
@@ -533,6 +533,23 @@ func TestDeviceLoginCapturesEnvironmentEndpoint(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "all organizations · all indexes · search, read · until 2026-11-25") {
 		t.Fatalf("stdout=%q", stdout.String())
+	}
+
+	// Logging in with a new profile adds it and keeps the others.
+	command := newRootCommand(a)
+	command.SetArgs([]string{"login", "--profile", "stage"})
+	if err := command.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	file, _, err := a.loadConfigFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stage := file.Profiles["stage"]; stage.APIKey != "secret-device-key" || stage.Endpoint != server.URL+"/v1" || stage.Organization != "" {
+		t.Fatalf("stage profile = %+v", stage)
+	}
+	if file.Profiles[defaultProfile].Organization != "acme" {
+		t.Fatalf("default profile = %+v", file.Profiles[defaultProfile])
 	}
 }
 
@@ -597,7 +614,7 @@ func TestRecursiveUploadPreservesNamesMetadataEmptyFilesAndRetries(t *testing.T)
 	}))
 	defer server.Close()
 	a, _, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.upload(t.Context(), "acme", "code", root, "archive/"); err != nil {
@@ -877,7 +894,7 @@ func TestSearchPaginationFlagsAndExitCodes(t *testing.T) {
 	}))
 	defer server.Close()
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -895,7 +912,7 @@ func TestSearchPaginationFlagsAndExitCodes(t *testing.T) {
 	}))
 	defer emptyServer.Close()
 	a, _, _ = testApp(t, emptyServer.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := a.search(t.Context(), "acme", "code", "missing", searchOptions{pageSize: 200}); err != nil {
@@ -1352,7 +1369,7 @@ func TestUploadSlowsDownOnTooManyRequestsWithoutFailing(t *testing.T) {
 		sleeps = append(sleeps, duration)
 		return nil
 	}
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.upload(t.Context(), "acme", "code", root, "archive/"); err != nil {
@@ -1397,7 +1414,7 @@ func TestSearchRetriesAfterTooManyRequests(t *testing.T) {
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
 	var slept time.Duration
 	a.sleep = func(_ context.Context, duration time.Duration) error { slept += duration; return nil }
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	matches, err := a.search(t.Context(), "acme", "code", "hello", searchOptions{pageSize: 50})
@@ -1543,7 +1560,7 @@ func TestUploadReportsThrottleOnTheStatusLineWithoutLogging(t *testing.T) {
 	a, _, stderr := testApp(t, server.URL+"/v1")
 	a.isTTY = true
 	a.sleep = func(context.Context, time.Duration) error { return nil }
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.upload(t.Context(), "acme", "code", root, ""); err != nil {
@@ -1647,7 +1664,7 @@ func TestSearchTerminalOutputGroupsAndHighlights(t *testing.T) {
 
 	newTerminalApp := func(env map[string]string) (*app, *bytes.Buffer) {
 		a, stdout, _ := testApp(t, server.URL+"/v1")
-		if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+		if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 			t.Fatal(err)
 		}
 		a.stdoutTTY = true
@@ -1697,7 +1714,7 @@ func TestSearchTerminalOutputGroupsAndHighlights(t *testing.T) {
 	// Off a terminal the layout stays one key:line:text per result; --color=always
 	// still colors it, for a pager.
 	a, stdout, _ = testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -1756,7 +1773,7 @@ func TestSearchPrintsContextLinesLikeGrep(t *testing.T) {
 	defer server.Close()
 
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -1789,7 +1806,7 @@ func TestSearchPrintsContextLinesLikeGrep(t *testing.T) {
 	// On a terminal the groups sit under their document heading and `--`
 	// separates only the groups within one document.
 	a, stdout, _ = testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	a.stdoutTTY = true
@@ -1805,7 +1822,7 @@ func TestSearchPrintsContextLinesLikeGrep(t *testing.T) {
 	// so scripts that parse key:line:text are unaffected.
 	requests = nil
 	a, stdout, _ = testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root = newRootCommand(a)
@@ -1915,7 +1932,7 @@ func TestUploadStoresBinaryAndLargeFilesThroughTheDocumentEndpoint(t *testing.T)
 	}))
 	defer server.Close()
 	a, _, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.upload(t.Context(), "acme", "docs", root, ""); err != nil {
@@ -1962,7 +1979,7 @@ func TestSearchPrintsMultilineResults(t *testing.T) {
 	defer server.Close()
 
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -1985,7 +2002,7 @@ func TestSearchPrintsMultilineResults(t *testing.T) {
 	}
 
 	a, stdout, _ = testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	a.stdoutTTY = true
@@ -2032,7 +2049,7 @@ func TestSearchAndListJSON(t *testing.T) {
 	}))
 	defer server.Close()
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -2073,7 +2090,7 @@ func TestSearchJSONNoMatchContextAndMaxResults(t *testing.T) {
 	}))
 	defer server.Close()
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -2117,7 +2134,7 @@ func TestListJSONAcrossPages(t *testing.T) {
 	}))
 	defer server.Close()
 	a, stdout, _ := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	root := newRootCommand(a)
@@ -2130,13 +2147,13 @@ func TestListJSONAcrossPages(t *testing.T) {
 		t.Fatalf("list --json = %q, want %q", got, want)
 	}
 }
-func TestConfigFileFromEnvironment(t *testing.T) {
+func TestConfigFilePath(t *testing.T) {
 	a, _, _ := testApp(t, "")
 	flagPath := a.configPath
-	envPath := filepath.Join(t.TempDir(), "stage.yaml")
+	xdg := t.TempDir()
 	a.getenv = func(name string) string {
-		if name == "GREPVINE_CONFIG" {
-			return envPath
+		if name == "XDG_CONFIG_HOME" {
+			return xdg
 		}
 		return ""
 	}
@@ -2144,8 +2161,95 @@ func TestConfigFileFromEnvironment(t *testing.T) {
 		t.Fatalf("--config should win, got %s", path)
 	}
 	a.configPath = ""
-	if path, _ := a.resolvedConfigPath(); path != envPath {
-		t.Fatalf("GREPVINE_CONFIG ignored, got %s", path)
+	if path, _ := a.resolvedConfigPath(); path != filepath.Join(xdg, "grepvine", "gv.yaml") {
+		t.Fatalf("XDG_CONFIG_HOME ignored, got %s", path)
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	a.getenv = func(string) string { return "" }
+	if path, _ := a.resolvedConfigPath(); path != filepath.Join(home, ".config", "grepvine", "gv.yaml") {
+		t.Fatalf("default path = %s", path)
+	}
+}
+
+// TestConfigProfiles saves settings in two profiles and selects between them
+// with --profile and GREPVINE_PROFILE, falling back to the default profile.
+func TestConfigProfiles(t *testing.T) {
+	a, stdout, _ := testApp(t, "")
+	env := map[string]string{}
+	a.getenv = func(name string) string { return env[name] }
+	execute := func(args ...string) error {
+		stdout.Reset()
+		a.profile, a.createProfile = "", false
+		command := newRootCommand(a)
+		command.SetArgs(args)
+		return command.Execute()
+	}
+	if err := execute("config", "set", "organization", "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute("config", "set", "--profile", "stage", "endpoint", "https://stage.example"); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute("config", "set", "--profile", "stage", "organization", "staging"); err != nil {
+		t.Fatal(err)
+	}
+	get := func(args ...string) string {
+		t.Helper()
+		if err := execute(append([]string{"config", "get", "organization"}, args...)...); err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(stdout.String())
+	}
+	if got := get(); got != "acme" {
+		t.Fatalf("default profile organization = %q", got)
+	}
+	if got := get("--profile", "stage"); got != "staging" {
+		t.Fatalf("--profile stage organization = %q", got)
+	}
+	env["GREPVINE_PROFILE"] = "stage"
+	if got := get(); got != "staging" {
+		t.Fatalf("GREPVINE_PROFILE organization = %q", got)
+	}
+	if got := get("--profile", "default"); got != "acme" {
+		t.Fatalf("--profile should win over GREPVINE_PROFILE, got %q", got)
+	}
+	if err := execute("config", "ls"); err != nil {
+		t.Fatal(err)
+	}
+	if got := stdout.String(); !strings.Contains(got, "\nprofile       stage                  GREPVINE_PROFILE\n") {
+		t.Fatalf("config ls = %q", got)
+	}
+
+	delete(env, "GREPVINE_PROFILE")
+	if err := execute("config", "ls"); err != nil {
+		t.Fatal(err)
+	}
+	if got := stdout.String(); !strings.Contains(got, "\nprofile       default                  default\n") {
+		t.Fatalf("config ls without a profile = %q", got)
+	}
+
+	if err := execute("config", "list-profiles"); err != nil {
+		t.Fatal(err)
+	}
+	if got := stdout.String(); got != "default\nstage\n" {
+		t.Fatalf("list-profiles = %q", got)
+	}
+	if err := execute("config", "get", "organization", "--profile", "ghost"); err == nil || !strings.Contains(err.Error(), `no profile "ghost"`) || !strings.Contains(err.Error(), "profiles: default, stage") {
+		t.Fatalf("unknown profile error = %v", err)
+	}
+	env["GREPVINE_PROFILE"] = "ghost"
+	if err := execute("config", "ls"); err == nil || !strings.Contains(err.Error(), `no profile "ghost"`) {
+		t.Fatalf("unknown GREPVINE_PROFILE error = %v", err)
+	}
+	delete(env, "GREPVINE_PROFILE")
+	for _, name := range []string{"bad/name", "dotted.name", "with space"} {
+		if err := execute("config", "get", "organization", "--profile", name); err == nil || !strings.Contains(err.Error(), "must be one or more letters, digits") {
+			t.Fatalf("invalid profile name %q error = %v", name, err)
+		}
+	}
+	if err := execute("config", "set", "--profile", "Prod_eu-1", "organization", "acme"); err != nil {
+		t.Fatalf("valid profile name: %v", err)
 	}
 }
 
@@ -2161,7 +2265,7 @@ func TestPutAndDeleteSeveralDocuments(t *testing.T) {
 	server := httptest.NewServer(handler)
 	defer server.Close()
 	a, stdout, stderr := testApp(t, server.URL+"/v1")
-	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+	if err := a.saveConfig(config{APIKey: "test-key"}); err != nil {
 		t.Fatal(err)
 	}
 	execute := func(stdin string, args ...string) error {
@@ -2242,5 +2346,181 @@ func TestPutAndDeleteSeveralDocuments(t *testing.T) {
 	}
 	if !strings.HasPrefix(stdout.String(), `{"key":"gone.txt","error":{"code":"not_found"`) {
 		t.Fatalf("delete --json output = %q", stdout.String())
+	}
+}
+
+// TestConfigFileMistakes reads files with mistakes and checks that each error
+// names the mistake in the file's own terms.
+func TestConfigFileMistakes(t *testing.T) {
+	for _, test := range []struct{ content, want string }{
+		{"api_key: k\norganization: o\n", `setting "api_key" is outside profiles; move the settings under "profiles: default:"`},
+		{"flavor: blue\n", `unknown key "flavor"; the file holds only "profiles"`},
+		{"profiles:\n  default:\n    org: o\n", `profile "default": unknown configuration key "org"`},
+		{"profiles:\n  prod.eu:\n    organization: o\n", `profile name "prod.eu"`},
+		{"profiles:\n  default:\n    organization: [a]\n", `profile "default": organization must be a string`},
+		{"profiles:\n  default: {}\n---\napi_key: k\n", "more than one YAML document"},
+		{"profiles: [a]\n", "profiles must map profile names to settings"},
+	} {
+		path := filepath.Join(t.TempDir(), "gv.yaml")
+		if err := os.WriteFile(path, []byte(test.content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := readConfigFile(path); err == nil || !strings.Contains(err.Error(), test.want) || strings.Contains(err.Error(), "main.") {
+			t.Errorf("%q: error = %v, want %q", test.content, err, test.want)
+		}
+	}
+	path := filepath.Join(t.TempDir(), "gv.yaml")
+	if err := os.WriteFile(path, []byte("profiles:\n  default:\n  stage:\n    organization: o\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if file, err := readConfigFile(path); err != nil || file.Profiles["stage"].Organization != "o" {
+		t.Fatalf("valid file = %+v, %v", file, err)
+	}
+}
+
+// TestConfigWithoutHome runs gv with neither HOME nor XDG_CONFIG_HOME: the
+// environment alone configures it, and saving asks for a place to save.
+func TestConfigWithoutHome(t *testing.T) {
+	a, stdout, _ := testApp(t, "")
+	a.configPath = ""
+	env := map[string]string{"GREPVINE_API_KEY": "env-key", "XDG_CONFIG_HOME": "relative"}
+	a.getenv = func(name string) string { return env[name] }
+	t.Setenv("HOME", "")
+	execute := func(args ...string) error {
+		stdout.Reset()
+		a.profile, a.createProfile = "", false
+		command := newRootCommand(a)
+		command.SetArgs(args)
+		return command.Execute()
+	}
+	if err := execute("config", "get", "api_key"); err != nil || stdout.String() != "****\n" {
+		t.Fatalf("config get without a home: %q, %v", stdout.String(), err)
+	}
+	if err := execute("config", "set", "organization", "acme"); err == nil || !strings.Contains(err.Error(), "set HOME or XDG_CONFIG_HOME, or pass --config") {
+		t.Fatalf("config set without a home error = %v", err)
+	}
+	if err := execute("config", "get", "api_key", "--profile", "stage"); err == nil || !strings.Contains(err.Error(), "no file") {
+		t.Fatalf("named profile without a home error = %v", err)
+	}
+}
+
+// TestProfileSelection checks the commands around profiles: an unknown
+// profile is refused before any request, GREPVINE_PROFILE is named in the
+// error, and logout keeps the other profiles.
+func TestProfileSelection(t *testing.T) {
+	a, stdout, stderr := testApp(t, "http://127.0.0.1:1/v1")
+	env := map[string]string{}
+	a.getenv = func(name string) string { return env[name] }
+	execute := func(args ...string) error {
+		stdout.Reset()
+		stderr.Reset()
+		a.profile, a.createProfile = "", false
+		command := newRootCommand(a)
+		command.SetArgs(args)
+		return command.Execute()
+	}
+	if err := execute("config", "set", "api_key", "default-key"); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute("config", "set", "--profile", "stage", "api_key", "stage-key"); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute("config", "set", "--profile", "stage", "organization", "acme"); err != nil {
+		t.Fatal(err)
+	}
+	if err := execute("whoami", "--profile", "ghost"); err == nil || !strings.Contains(err.Error(), `no profile "ghost" in`) || !strings.Contains(err.Error(), "gv login --profile ghost") {
+		t.Fatalf("whoami with an unknown profile error = %v", err)
+	}
+	env["GREPVINE_PROFILE"] = "ghost"
+	if err := execute("whoami"); err == nil || !strings.Contains(err.Error(), `no profile "ghost" (from GREPVINE_PROFILE)`) || !strings.Contains(err.Error(), "unset GREPVINE_PROFILE") {
+		t.Fatalf("whoami with an unknown GREPVINE_PROFILE error = %v", err)
+	}
+	env["GREPVINE_PROFILE"] = "bad.name"
+	if err := execute("whoami"); err == nil || !strings.Contains(err.Error(), "GREPVINE_PROFILE: profile name") {
+		t.Fatalf("invalid GREPVINE_PROFILE error = %v", err)
+	}
+	delete(env, "GREPVINE_PROFILE")
+
+	// Logging out of stage keeps the default profile and stage's organization.
+	if err := execute("logout", "--profile", "stage"); err != nil {
+		t.Fatal(err)
+	}
+	file, _, err := a.loadConfigFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file.Profiles[defaultProfile].APIKey != "default-key" || file.Profiles["stage"] != (config{Organization: "acme"}) {
+		t.Fatalf("after logout --profile stage: %+v", file.Profiles)
+	}
+	// A profile left with no settings is removed.
+	if err := execute("config", "unset", "--profile", "stage", "organization"); err != nil {
+		t.Fatal(err)
+	}
+	if file, _, _ = a.loadConfigFile(); len(file.Profiles) != 1 {
+		t.Fatalf("after unsetting stage's last setting: %+v", file.Profiles)
+	}
+
+	// The not-logged-in hint names the profile GREPVINE_PROFILE selects.
+	if err := execute("config", "set", "--profile", "ci", "organization", "acme"); err != nil {
+		t.Fatal(err)
+	}
+	env["GREPVINE_PROFILE"] = "ci"
+	if err := execute("whoami"); err == nil || !strings.Contains(err.Error(), "run `gv login --profile ci`") {
+		t.Fatalf("not logged in error = %v", err)
+	}
+}
+
+// TestMovedConfigNote tells a user upgrading from an earlier release where
+// the settings go now.
+func TestMovedConfigNote(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	old := filepath.Join(home, ".grepvine", "config.yaml")
+	if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, []byte("api_key: k\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, _, stderr := testApp(t, "")
+	a.configPath = ""
+	env := map[string]string{}
+	a.getenv = func(name string) string { return env[name] }
+	if _, _, err := a.loadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := a.loadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if got := stderr.String(); strings.Count(got, "Note:") != 1 || !strings.Contains(got, "no longer reads "+old) {
+		t.Fatalf("note = %q", got)
+	}
+
+	b, _, stderr := testApp(t, "")
+	b.configPath = ""
+	b.getenv = func(name string) string {
+		if name == "GREPVINE_CONFIG" {
+			return "/etc/ci/gv.yaml"
+		}
+		return ""
+	}
+	if _, _, err := b.loadConfig(); err != nil {
+		t.Fatal(err)
+	}
+	if got := stderr.String(); !strings.Contains(got, "GREPVINE_CONFIG is no longer read; pass --config /etc/ci/gv.yaml") {
+		t.Fatalf("GREPVINE_CONFIG note = %q", got)
+	}
+
+	// Once the new file exists, there is nothing to say.
+	c, _, stderr := testApp(t, "")
+	c.configPath = ""
+	c.getenv = func(string) string { return "" }
+	if err := c.saveConfig(config{Organization: "acme"}); err != nil {
+		t.Fatal(err)
+	}
+	c.notedMovedConfig = false
+	stderr.Reset()
+	if _, _, err := c.loadConfig(); err != nil || stderr.Len() != 0 {
+		t.Fatalf("note after the new file exists: %q, %v", stderr.String(), err)
 	}
 }

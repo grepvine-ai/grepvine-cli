@@ -33,9 +33,12 @@ With --agent, the key acts as that agent of --org: it does what both you and
 the agent may do.`,
 		Example: `  gv login
   gv login --org acme --index docs --permission search --permission read --expires 30d
-  gv login --org acme --agent ci --permission search --permission read`,
+  gv login --org acme --agent ci --permission search --permission read
+  gv login --profile stage`,
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
+			// Logging in with --profile adds the profile when it is new.
+			a.createProfile = true
 			request, err := scope.request(name, time.Now())
 			if err != nil {
 				return err
@@ -49,7 +52,7 @@ the agent may do.`,
 }
 
 func (a *app) login(ctx context.Context, request *httpapi.DeviceAuthorizationRequest) error {
-	client, resolved, path, err := a.client(false)
+	client, resolved, _, err := a.client(false)
 	if err != nil {
 		return err
 	}
@@ -61,12 +64,12 @@ func (a *app) login(ctx context.Context, request *httpapi.DeviceAuthorizationReq
 	if err != nil {
 		return err
 	}
-	// The file holds one identity: signing in replaces a saved agent secret.
+	// A profile holds one identity: signing in replaces a saved agent secret.
 	stored.APIKey, stored.AgentSecret, stored.Endpoint = key, "", ""
 	if resolved.Endpoint != defaultEndpoint {
 		stored.Endpoint = resolved.Endpoint
 	}
-	if err := saveConfig(path, stored); err != nil {
+	if err := a.saveConfig(stored); err != nil {
 		return err
 	}
 	fmt.Fprintf(a.stdout, "Logged in as API key %s: %s.\n", created.Prefix.Or(""), describeKeyScope(created))
@@ -147,7 +150,7 @@ func newLogoutCommand(a *app) *cobra.Command {
 		Short: "Remove the saved API key and agent secret",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
-			cfg, path, err := a.loadConfig()
+			cfg, _, err := a.loadConfig()
 			if err != nil {
 				return err
 			}
@@ -155,7 +158,7 @@ func newLogoutCommand(a *app) *cobra.Command {
 			if strings.TrimRight(cfg.Endpoint, "/") == defaultEndpoint {
 				cfg.Endpoint = ""
 			}
-			if err := saveConfig(path, cfg); err != nil {
+			if err := a.saveConfig(cfg); err != nil {
 				return err
 			}
 			fmt.Fprintln(a.stdout, "Logged out.")

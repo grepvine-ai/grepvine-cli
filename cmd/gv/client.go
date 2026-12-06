@@ -60,6 +60,9 @@ func (a *app) client(requireKey bool) (*httpapi.Client, config, string, error) {
 		return nil, config{}, path, err
 	}
 	if requireKey && cfg.APIKey == "" && cfg.AgentSecret == "" {
+		if flag := a.profileFlag(); flag != "" {
+			return nil, config{}, path, fmt.Errorf("not logged in with profile %q; run `gv login%s`, or set GREPVINE_AGENT_SECRET to run as an agent", strings.TrimPrefix(flag, " --profile "), flag)
+		}
 		return nil, config{}, path, errors.New("not logged in; run `gv login`, or set GREPVINE_AGENT_SECRET to run as an agent")
 	}
 	creds := credentials{key: cfg.APIKey}

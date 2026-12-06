@@ -619,12 +619,13 @@ API key: gv then runs as the agent. Run gv login to act as yourself again.`,
 			if err != nil {
 				return err
 			}
-			// The file holds one identity: the secret replaces a saved API key.
+			// A profile holds one identity: the secret replaces a saved API key.
 			stored.AgentSecret, stored.APIKey = created.Secret, ""
-			if err := saveConfig(path, stored); err != nil {
+			if err := a.saveConfig(stored); err != nil {
 				return err
 			}
-			fmt.Fprintf(a.stderr, "Saved to %s; gv now runs as agent %s. Run gv login to act as yourself again.\n", path, name)
+			flag := a.profileFlag()
+			fmt.Fprintf(a.stderr, "Saved to %s; gv%s now runs as agent %s. Run gv login%s to act as yourself again.\n", path, flag, name, flag)
 			return nil
 		},
 	}

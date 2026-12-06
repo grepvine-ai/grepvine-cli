@@ -36,7 +36,7 @@ Or download an archive for your platform from the [releases](https://github.com/
 gv login
 ```
 
-`gv login` opens a browser so you can approve this device. The key it saves asks to search, read, write and manage every index you can reach, and to create indexes, for 90 days (`--expires never` for a key that works until it is revoked); ask for less or more with `--org`, `--index` (or `--no-indexes`), `--permission` and `--expires`, and change it in the browser before you approve. A key never does more than your role allows. If the browser doesn't open, copy the printed URL into one. The API key is saved in `~/.grepvine/config.yaml`, or in the file you pass with `--config` or set in `GREPVINE_CONFIG`. You can also set `GREPVINE_API_KEY` instead, or `GREPVINE_AGENT_SECRET` to run as an [agent](#agents), and `GREPVINE_API_ENDPOINT` to use a different endpoint. `gv whoami` shows who you are signed in as, and `gv logout` removes the saved key.
+`gv login` opens a browser so you can approve this device. The key it saves asks to search, read, write and manage every index you can reach, and to create indexes, for 90 days (`--expires never` for a key that works until it is revoked); ask for less or more with `--org`, `--index` (or `--no-indexes`), `--permission` and `--expires`, and change it in the browser before you approve. A key never does more than your role allows. If the browser doesn't open, copy the printed URL into one. The API key is saved in `~/.config/grepvine/gv.yaml` (`$XDG_CONFIG_HOME/grepvine/gv.yaml` when `XDG_CONFIG_HOME` is set), or in the file you pass with `--config`. The file is optional: you can also set `GREPVINE_API_KEY` instead, or `GREPVINE_AGENT_SECRET` to run as an [agent](#agents), and `GREPVINE_API_ENDPOINT` to use a different endpoint. `gv whoami` shows who you are signed in as, and `gv logout` removes the saved key.
 
 `gv config` shows and changes the configuration file. `gv config ls` lists each setting with the value `gv` uses and where it comes from: an environment variable, the file or the default. API keys are shown only in part.
 
@@ -46,6 +46,28 @@ gv config get endpoint
 gv config set endpoint https://api.grepvine.ai
 gv config set api_key - < ci.key     # read the value from standard input
 gv config unset endpoint
+```
+
+### Profiles
+
+The configuration file holds named profiles, each with its own endpoint, key and default organization. `gv` uses the profile passed with `--profile`, else `GREPVINE_PROFILE`, else the profile named `default`. `gv login --profile NAME` and `gv config set --profile NAME` add the profile when it is new; other commands refuse a profile the file does not define. A profile whose last setting is removed, by `gv logout` or `gv config unset`, is removed too.
+
+```sh
+gv config set --profile stage endpoint https://stage.example.com
+gv login --profile stage
+gv config set --profile stage organization example
+gv config list-profiles              # the name of each profile
+gv --profile default whoami
+```
+
+```yaml
+profiles:
+  default:
+    api_key: ...
+  stage:
+    endpoint: https://stage.example.com
+    api_key: ...
+    organization: example
 ```
 
 ## Use
@@ -110,10 +132,12 @@ Manage organizations and members with `gv org` and `gv member`, and agents with 
 
 ### Default organization
 
-Set `organization` in `~/.grepvine/config.yaml`, or `GREPVINE_ORGANIZATION`, to omit the organization: `docs` then means `example/docs`, and `gv index ls`, `gv org info` and `gv member ls` need no argument. An explicit `ORGANIZATION/INDEX` still wins, and `GREPVINE_ORGANIZATION` wins over the file. `gv config set organization example` saves it for you.
+Set `organization` in the configuration file, or `GREPVINE_ORGANIZATION`, to omit the organization: `docs` then means `example/docs`, and `gv index ls`, `gv org info` and `gv member ls` need no argument. An explicit `ORGANIZATION/INDEX` still wins, and `GREPVINE_ORGANIZATION` wins over the file. `gv config set organization example` saves it for you.
 
 ```yaml
-organization: example
+profiles:
+  default:
+    organization: example
 ```
 
 ```sh

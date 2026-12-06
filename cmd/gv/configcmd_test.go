@@ -115,7 +115,7 @@ func TestEndpointOfOnlySlashesFallsThrough(t *testing.T) {
 	} {
 		a, _, _ := testApp(t, "")
 		a.getenv = func(name string) string { return test.env[name] }
-		if err := saveConfig(a.configPath, config{Endpoint: test.file}); err != nil {
+		if err := a.saveConfig(config{Endpoint: test.file}); err != nil {
 			t.Fatal(err)
 		}
 		resolved, _, err := a.endpointAndKey()
