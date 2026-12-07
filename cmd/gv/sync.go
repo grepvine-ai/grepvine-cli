@@ -67,9 +67,10 @@ block are searched from the line after it, and the block's fields are stored
 as metadata beside path, size and mtime. Sync records the patterns in the
 index's sync.frontmatter tag. When they differ from the last sync's, including
 turning --frontmatter on or off, it compares the whole directory and also
-uploads the files whose frontmatter fields or search start would change. If
-such a sync stops partway, the next sync compares every file again, whichever
-setting it asks for.
+uploads the files, among those the old or new patterns match, whose
+frontmatter fields or search start would change; other files keep the
+metadata they have. If such a sync stops partway, the next sync compares
+every file again, whichever setting it asks for.
 ` + frontmatterHelp,
 		Args: cobra.ExactArgs(2),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -133,21 +134,24 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 	recorded, hasRecorded := current.Tags[frontmatterTag]
 	recordedState := parseFrontmatterState(recorded, hasRecorded)
 	frontmatterChanged := recordedState.changedTo(a.frontmatter)
-	var frontmatterBegun frontmatterState
+	// compare is the earlier setting the comparison checks documents
+	// against, or nil when the setting did not change.
+	var compare *frontmatterState
 	if frontmatterChanged {
-		frontmatterBegun = recordedState.begin(a.frontmatter)
+		compare = &recordedState
 		// The uploads of a change of setting are requests of their own: a file
 		// that goes back to how it was stored before is sent again, not
 		// answered with that earlier request's result. A sync that finishes
 		// an interrupted change to the same setting presents the same keys.
-		a.uploadSalt = "sync.frontmatter\x00" + frontmatterBegun.tagValue()
+		a.uploadSalt = recordedState.begin(a.frontmatter, "").requestSalt()
 	}
+	frontmatterBegun := recordedState.begin(a.frontmatter, "")
 	repo, err := a.detectGit(ctx, directory, notice)
 	if err != nil {
 		return err
 	}
 	if repo == nil {
-		plan, err = a.planTwoWay(ctx, client, organization, index, walkedFiles(directory, status.scanned), frontmatterChanged, warn)
+		plan, err = a.planTwoWay(ctx, client, organization, index, walkedFiles(directory, status.scanned), compare, warn)
 		if err != nil {
 			return err
 		}
@@ -162,6 +166,7 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 		if err != nil {
 			return err
 		}
+		frontmatterBegun = recordedState.begin(a.frontmatter, head)
 		base := current.Tags[gitCommitTag]
 		if base == head && !frontmatterChanged {
 			finish()
@@ -198,21 +203,34 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 				// The commits say which files changed; the comparison adds
 				// the files whose stored fields or search start change.
 				notice("notice: the --frontmatter setting differs from the last sync's, or its last change did not finish; comparing the whole directory as well")
-				compared, err := a.planTwoWay(ctx, client, organization, index, trackedFiles(repo, directory), true, warn)
+				compared, err := a.planTwoWay(ctx, client, organization, index, trackedFiles(repo, directory), compare, warn)
 				if err != nil {
 					return err
 				}
-				plan = mergeSyncPlans(plan, compared)
+				// Only what the commits removed is deleted, as in any sync
+				// from a known commit: a document added some other way is
+				// not the comparison's to remove.
+				plan = mergeSyncPlans(plan, compared, false)
 			}
 		} else {
 			if base != "" {
 				notice("notice: the index was last synced from commit %s, which this repository does not have; comparing the whole directory", shortCommit(base))
 			}
-			plan, err = a.planTwoWay(ctx, client, organization, index, trackedFiles(repo, directory), frontmatterChanged, warn)
+			plan, err = a.planTwoWay(ctx, client, organization, index, trackedFiles(repo, directory), compare, warn)
 			if err != nil {
 				return err
 			}
 			summary = "commit " + shortCommit(head)
+		}
+		if pending := recordedState.Commit; recordedState.Pending && pending != "" && pending != head {
+			// An unfinished change was writing another commit, so some
+			// documents may hold that commit's files, with sizes and times
+			// that match the ones here.
+			extra, err := planPendingCommit(ctx, repo, directory, pending, head, warn, notice)
+			if err != nil {
+				return err
+			}
+			plan = mergeSyncPlans(plan, extra, true)
 		}
 		patch = gitTagPatch(current.Tags, head, branch)
 	}
@@ -619,25 +637,56 @@ func planFromGitDiff(directory string, changes []gitChange, warn func(string)) (
 	return plan, nil
 }
 
-// mergeSyncPlans joins the plan from a commit range with a full comparison
-// made in the same sync: every file either one uploads, in the order the
-// comparison listed them and then the rest, and the keys the commits deleted.
-func mergeSyncPlans(diff, compared syncPlan) syncPlan {
-	merged := syncPlan{uploads: compared.uploads, skipped: max(diff.skipped, compared.skipped)}
-	planned := make(map[string]bool, len(compared.uploads))
-	for _, file := range compared.uploads {
+// mergeSyncPlans adds to a plan the files another plan of the same sync
+// uploads, after its own, and, with extraDeletes, the keys it deletes.
+func mergeSyncPlans(plan, extra syncPlan, extraDeletes bool) syncPlan {
+	merged := syncPlan{uploads: slices.Clone(plan.uploads), deletes: slices.Clone(plan.deletes), skipped: max(plan.skipped, extra.skipped)}
+	planned := make(map[string]bool, len(plan.uploads))
+	for _, file := range plan.uploads {
 		planned[file.key] = true
 	}
-	for _, file := range diff.uploads {
+	for _, file := range extra.uploads {
 		if !planned[file.key] {
+			planned[file.key] = true
 			merged.uploads = append(merged.uploads, file)
 		}
 	}
-	// Only what the commits removed is deleted, as in any sync from a known
-	// commit: a document added some other way is not the comparison's to
-	// remove.
-	merged.deletes = diff.deletes
+	if extraDeletes {
+		merged.deletes = append(merged.deletes, extra.deletes...)
+		slices.Sort(merged.deletes)
+		merged.deletes = slices.Compact(merged.deletes)
+	}
 	return merged
+}
+
+// planPendingCommit plans what makes the documents an unfinished sync of
+// another commit may have written match HEAD: every path that differs
+// between that commit and HEAD. Without that commit, every tracked file is
+// uploaded again.
+func planPendingCommit(ctx context.Context, repo *gitRepo, directory, pending, head string, warn func(string), notice func(string, ...any)) (syncPlan, error) {
+	known, err := repo.hasCommit(ctx, pending)
+	if err != nil {
+		return syncPlan{}, err
+	}
+	if known {
+		changes, err := repo.changes(ctx, pending, head)
+		if err != nil {
+			return syncPlan{}, err
+		}
+		return planFromGitDiff(directory, changes, warn)
+	}
+	notice("notice: the last sync stopped while writing commit %s, which this repository does not have; uploading every tracked file", shortCommit(pending))
+	var plan syncPlan
+	err = trackedFiles(repo, directory)(ctx, func(file uploadFile, info os.FileInfo) error {
+		if info.Size() > maxDocumentSize {
+			warn(fmt.Sprintf("skipping %s: exceeds the 1 GiB document limit", file.key))
+			plan.skipped++
+			return nil
+		}
+		plan.uploads = append(plan.uploads, file)
+		return nil
+	})
+	return plan, err
 }
 
 // remoteDocument is what a listing says about one document, as far as the
@@ -663,13 +712,14 @@ type localEnumerator func(ctx context.Context, emit func(file uploadFile, info o
 // uploads it plans are held as well, so a first sync of a tree that size costs
 // a few hundred megabytes in all.
 //
-// With compareFrontmatter, a file whose size and time match is uploaded again
-// when what --frontmatter would send for it differs from what the document
-// holds: its fields from the frontmatter and the line its search starts at.
-func (a *app) planTwoWay(ctx context.Context, client *httpapi.Client, organization, index string, local localEnumerator, compareFrontmatter bool, warn func(string)) (syncPlan, error) {
+// With compare, the earlier --frontmatter setting, a file whose size and time
+// match is uploaded again when what this setting would send for it differs
+// from what the document holds: its fields from the frontmatter and the line
+// its search starts at.
+func (a *app) planTwoWay(ctx context.Context, client *httpapi.Client, organization, index string, local localEnumerator, compare *frontmatterState, warn func(string)) (syncPlan, error) {
 	remote := map[string]remoteDocument{}
 	err := listIndexDocuments(ctx, client, organization, index, func(document httpapi.DocumentSummary) {
-		remote[document.Key] = remoteFromSummary(document, compareFrontmatter)
+		remote[document.Key] = remoteFromSummary(document, compare != nil)
 	})
 	if err != nil {
 		return syncPlan{}, err
@@ -686,9 +736,9 @@ func (a *app) planTwoWay(ctx context.Context, client *httpapi.Client, organizati
 			return nil
 		}
 		changed := !known || localChanged(document, info)
-		if !changed && compareFrontmatter {
+		if !changed && compare != nil {
 			var err error
-			if changed, err = a.frontmatter.describedDiffers(file, info, document); err != nil {
+			if changed, err = a.frontmatter.describedDiffers(file, info, document, *compare); err != nil {
 				return err
 			}
 		}

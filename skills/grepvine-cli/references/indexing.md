@@ -35,7 +35,7 @@ gv sync DIRECTORY ORGANIZATION/INDEX --json
 - In a git work tree, it uploads the tracked files that changed since the commit recorded in the index's `git.commit` tag, deletes the documents of files removed since, and then records the new commit. Tracked files with uncommitted changes stop the sync before anything is written: ask the user to commit or stash them.
 - Outside git, on the first sync, or when the recorded commit is not in the repository, it compares the whole directory with the whole index.
 
-- With `--frontmatter`, a change of the setting (turning it on or off, or other `--frontmatter-glob` patterns) also uploads the files whose stored fields or search start would change. If that sync stops partway, the next sync compares every file again, whichever setting it asks for.
+- With `--frontmatter`, a change of the setting (turning it on or off, or other `--frontmatter-glob` patterns) also uploads the files the old or new patterns match whose stored fields or search start would change. If that sync stops partway, the next sync compares every file again, whichever setting it asks for.
 
 Always run `--dry-run --json` first. Each line is a planned change: `{"action": "upload"|"delete"|"tag", "key", ...}`. If any line is a `delete`, show the user how many documents and which keys would be deleted, and sync only after they confirm. Pointing sync at the wrong directory or index can delete most of an index.
 

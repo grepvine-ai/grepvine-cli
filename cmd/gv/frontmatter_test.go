@@ -371,7 +371,7 @@ func TestFrontmatterStateTellsSettingsApart(t *testing.T) {
 	if state.changedTo(nil) || !state.changedTo(one) {
 		t.Fatal("an index without the tag compares as off")
 	}
-	begun := state.begin(one)
+	begun := state.begin(one, "")
 	if got := begun.tagValue(); got != `{"generation":1,"globs":["a,b"],"pending":true}` {
 		t.Fatalf("begun tag = %s", got)
 	}
@@ -383,22 +383,46 @@ func TestFrontmatterStateTellsSettingsApart(t *testing.T) {
 	if parsed.changedTo(one) || !parsed.changedTo(two) || !parsed.changedTo(nil) {
 		t.Fatal("one pattern with a comma and two patterns compared the same")
 	}
-	if off := parsed.begin(nil).finished().tagValue(); off != `{"generation":2,"globs":[]}` {
+	if off := parsed.begin(nil, "").finished().tagValue(); off != `{"generation":2,"globs":[]}` {
 		t.Fatalf("off tag = %s", off)
 	}
 
 	// An unfinished change counts as a change whatever the setting asked for.
 	// Finishing it keeps its generation; going back to the earlier setting
 	// takes a new one.
-	pending := parseFrontmatterState(parsed.begin(nil).tagValue(), true)
+	pending := parseFrontmatterState(parsed.begin(nil, "").tagValue(), true)
 	if !pending.changedTo(nil) || !pending.changedTo(one) {
 		t.Fatal("an unfinished change did not count as a change")
 	}
-	if resumed := pending.begin(nil); resumed.Generation != 2 {
+	if resumed := pending.begin(nil, ""); resumed.Generation != 2 {
 		t.Fatalf("resuming took generation %d", resumed.Generation)
 	}
-	if reverted := pending.begin(one); reverted.Generation != 3 {
+	if reverted := pending.begin(one, ""); reverted.Generation != 3 {
 		t.Fatalf("going back took generation %d", reverted.Generation)
+	}
+	if resumed, reverted := pending.begin(nil, "abc"), pending.begin(one, ""); resumed.requestSalt() != pending.begin(nil, "def").requestSalt() || resumed.requestSalt() == reverted.requestSalt() {
+		t.Fatal("finishing a change did not keep its requests, or going back reused them")
+	}
+
+	// A pending change remembers every setting documents may still hold.
+	md, err := newFrontmatterConfig(true, []string{"*.md"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	txt, err := newFrontmatterConfig(true, []string{"*.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := parseFrontmatterState(frontmatterState{Generation: 4, Globs: []string{"*.md"}}.begin(txt, "c1").tagValue(), true)
+	if !slices.Equal(first.From, []string{"*.md"}) || first.Commit != "c1" || !first.mayHold("a.md") || !first.mayHold("a.txt") || first.mayHold("a.go") {
+		t.Fatalf("first = %+v", first)
+	}
+	second := first.begin(md, "c2")
+	if !slices.Equal(second.From, []string{"*.md", "*.txt"}) || second.Generation != 6 {
+		t.Fatalf("second = %+v", second)
+	}
+	if !slices.Equal(parseFrontmatterState("not json", true).begin(md, "").From, []string{"*"}) || !matchGlobs([]string{"*"}, "deep/dir/any.file") {
+		t.Fatal("a tag gv cannot read did not compare every file")
 	}
 	if unknown := parseFrontmatterState("*.md", true); !unknown.changedTo(nil) || !unknown.changedTo(one) {
 		t.Fatal("a tag gv cannot read did not count as a change")
@@ -678,7 +702,7 @@ func TestSyncFrontmatterFinishesAnInterruptedChange(t *testing.T) {
 	if !stack.frontmatter["guide.md"] {
 		t.Fatal("guide.md was not stored with the new setting")
 	}
-	if tag := indexTags(stack)[frontmatterTag]; tag != `{"generation":1,"globs":["*.Rmd","*.markdown","*.md","*.mdx","*.qmd"],"pending":true}` {
+	if tag := indexTags(stack)[frontmatterTag]; tag != `{"generation":1,"globs":["*.Rmd","*.markdown","*.md","*.mdx","*.qmd"],"pending":true,"commit":"`+git("rev-parse", "HEAD")+`"}` {
 		t.Fatalf("tag = %s", tag)
 	}
 
@@ -853,5 +877,90 @@ func TestRemoteFromSummaryKeepsOtherFieldsOnlyToCompareThem(t *testing.T) {
 	}
 	if remote := remoteFromSummary(document, true); !mapsEqual(remote.described, map[string]string{"title": "string:A"}) {
 		t.Fatalf("described = %v", remote.described)
+	}
+}
+
+func TestSyncFrontmatterChangeKeepsTheFieldsOfOtherFiles(t *testing.T) {
+	dir := plainDir(t)
+	writeFiles(t, dir, map[string]string{"guide.md": "---\ntitle: Guide\n---\nbody\n", "notes.txt": "notes\n"})
+	stack := newSyncStack()
+	a, stdout, stderr := startStack(t, stack)
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	// A field set on notes.txt some other way.
+	stack.mu.Lock()
+	stack.metadata["notes.txt"]["owner"] = taggedMetadataValue(httpapi.NewStringMetadataValue("search"))
+	stack.mu.Unlock()
+	stack.putKeys = nil
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs", "--frontmatter"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	if !slices.Equal(stack.putKeys, []string{"guide.md"}) {
+		t.Fatalf("uploaded %v", stack.putKeys)
+	}
+	if _, ok := stack.metadata["notes.txt"]["owner"]; !ok {
+		t.Fatal("the frontmatter change removed a field of a file it does not read")
+	}
+	// Turning it off again leaves notes.txt alone too.
+	stack.putKeys = nil
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	if !slices.Equal(stack.putKeys, []string{"guide.md"}) {
+		t.Fatalf("uploaded %v", stack.putKeys)
+	}
+}
+
+func TestSyncFrontmatterRecoversAnInterruptedChangeOfAnotherCommit(t *testing.T) {
+	dir, git := gitRepoForTest(t)
+	writeFiles(t, dir, map[string]string{"notes.txt": "version one\n", "guide.md": "---\ntitle: Guide\n---\nbody\n"})
+	git("add", ".")
+	git("commit", "-q", "-m", "A")
+	commitA := git("rev-parse", "HEAD")
+	stack := newSyncStack()
+	a, stdout, stderr := startStack(t, stack)
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	// Commit B changes notes.txt without changing its size or time.
+	path := filepath.Join(dir, "notes.txt")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keepTime := func() {
+		t.Helper()
+		if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFiles(t, dir, map[string]string{"notes.txt": "version two\n"})
+	keepTime()
+	git("commit", "-q", "-am", "B")
+
+	// The change to B stops after notes.txt is written and before the tags
+	// move: the index still says A.
+	stack.refuse = map[string]bool{"guide.md": true}
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs", "--frontmatter"); err == nil {
+		t.Fatal("the sync with a refused document succeeded")
+	}
+	if stack.objects["notes.txt"] != "version two\n" || indexTags(stack)[gitCommitTag] != commitA {
+		t.Fatalf("notes.txt = %q, git.commit = %s", stack.objects["notes.txt"], indexTags(stack)[gitCommitTag])
+	}
+
+	// Back at A, with the same size and time, the next sync restores A's
+	// notes.txt.
+	stack.refuse = nil
+	git("checkout", "-q", commitA)
+	keepTime()
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs", "--frontmatter"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	if stack.objects["notes.txt"] != "version one\n" {
+		t.Fatalf("notes.txt = %q", stack.objects["notes.txt"])
+	}
+	if tag := parseFrontmatterState(indexTags(stack)[frontmatterTag], true); tag.Pending || tag.Commit != "" {
+		t.Fatalf("tag = %+v", tag)
 	}
 }

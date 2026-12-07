@@ -107,6 +107,12 @@ type frontmatterState struct {
 	Generation int64    `json:"generation"`
 	Globs      []string `json:"globs"`
 	Pending    bool     `json:"pending,omitempty"`
+	// From holds, while a change is pending, the patterns of every earlier
+	// setting some documents may still be stored with.
+	From []string `json:"from,omitempty"`
+	// Commit is, while a change in a git work tree is pending, the commit
+	// that sync was writing, which some documents may hold.
+	Commit string `json:"commit,omitempty"`
 	// unknown marks a tag gv cannot read, which counts as a change.
 	unknown bool
 }
@@ -137,21 +143,54 @@ func (s frontmatterState) changedTo(c *frontmatterConfig) bool {
 }
 
 // begin is the tag a sync records before it changes any document for this
-// setting. Finishing an unfinished change to the same setting keeps its
-// generation, so the resumed requests are the same; any other change takes
-// a new one.
-func (s frontmatterState) begin(c *frontmatterConfig) frontmatterState {
+// setting; commit is the commit it writes, or empty outside git. Finishing an
+// unfinished change to the same setting keeps its generation, so the resumed
+// requests are the same; any other change takes a new one.
+func (s frontmatterState) begin(c *frontmatterConfig, commit string) frontmatterState {
 	globs := c.sortedGlobs()
 	generation := s.Generation + 1
 	if s.Pending && !s.unknown && slices.Equal(s.Globs, globs) {
 		generation = s.Generation
 	}
-	return frontmatterState{Generation: generation, Globs: globs, Pending: true}
+	// The documents may be stored with any setting not yet finished, or the
+	// last finished one. A tag gv cannot read could be any setting: * names
+	// every file.
+	var from []string
+	switch {
+	case s.unknown:
+		from = []string{"*"}
+	case s.Pending:
+		from = append(slices.Clone(s.From), s.Globs...)
+	default:
+		from = slices.Clone(s.Globs)
+	}
+	slices.Sort(from)
+	from = slices.Compact(from)
+	begun := frontmatterState{Generation: generation, Globs: globs, Pending: true, From: from, Commit: commit}
+	if len(begun.tagValue()) > 1024 {
+		// Too many unfinished settings to list: compare every file.
+		begun.From = []string{"*"}
+	}
+	return begun
 }
 
 // finished is the tag a sync records once every document matches.
 func (s frontmatterState) finished() frontmatterState {
 	return frontmatterState{Generation: s.Generation, Globs: s.Globs}
+}
+
+// requestSalt sets the uploads of one change apart from those of any other.
+// It names the change by its generation and setting alone, so a sync that
+// finishes the change presents the keys the interrupted one did.
+func (s frontmatterState) requestSalt() string {
+	globs, _ := json.Marshal(s.Globs)
+	return fmt.Sprintf("sync.frontmatter\x00%d\x00%s", s.Generation, globs)
+}
+
+// mayHold reports whether the document under key may hold frontmatter fields
+// or a later search start from an earlier setting.
+func (s frontmatterState) mayHold(key string) bool {
+	return s.unknown || matchGlobs(s.Globs, key) || matchGlobs(s.From, key)
 }
 
 // matches reports whether a key names a file whose frontmatter is read. A
@@ -161,9 +200,15 @@ func (c *frontmatterConfig) matches(key string) bool {
 	if c == nil {
 		return false
 	}
+	return matchGlobs(c.globs, key)
+}
+
+// matchGlobs reports whether any of the patterns matches key, as matches
+// describes.
+func matchGlobs(globs []string, key string) bool {
 	lowerKey := strings.ToLower(key)
 	lowerName := strings.ToLower(path.Base(key))
-	for _, glob := range c.globs {
+	for _, glob := range globs {
 		target := lowerName
 		if strings.Contains(glob, "/") {
 			target = lowerKey
@@ -765,7 +810,12 @@ func addFrontmatterFlags(command *cobra.Command, enabled *bool, globs *[]string)
 // describedDiffers reports whether an upload with this setting would store a
 // file differently from the document under its key: other frontmatter
 // fields, or another first line to search. A nil setting expects neither.
-func (c *frontmatterConfig) describedDiffers(file uploadFile, info os.FileInfo, remote remoteDocument) (bool, error) {
+// Only a file this setting or an earlier one reads is compared: the fields
+// of any other file were set some other way, and are not gv's to change.
+func (c *frontmatterConfig) describedDiffers(file uploadFile, info os.FileInfo, remote remoteDocument, earlier frontmatterState) (bool, error) {
+	if !c.matches(file.key) && !earlier.mayHold(file.key) {
+		return false, nil
+	}
 	expected := map[string]string{}
 	firstLine := 1
 	if c.matches(file.key) {
