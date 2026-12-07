@@ -138,7 +138,15 @@ With --frontmatter, Markdown files (*.md, *.mdx, *.markdown, *.qmd and *.Rmd,
 or the patterns --frontmatter-glob names) that begin with a YAML frontmatter
 block are searched from the line after it, and the block's fields are stored
 as metadata beside path, size and mtime. Other files are uploaded as they are.
-` + frontmatterHelp,
+` + frontmatterHelp + `
+
+Two uploads of the same files send the same requests, so an upload that
+stopped partway can be run again without storing anything twice. A rerun is
+answered with the earlier result, though, when the document changed some
+other way in between, including an upload of the same files with another
+--frontmatter setting: switching back may leave the document as the other
+upload stored it. To change the setting of files that did not change, use
+gv sync, which tracks it, or change the files.`,
 		Args: cobra.RangeArgs(1, 4),
 		RunE: func(command *cobra.Command, args []string) (err error) {
 			a.jsonOutput, a.totals = asJSON, transferSummary{}
