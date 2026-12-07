@@ -5,6 +5,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -667,8 +668,12 @@ func TestSyncFrontmatterFinishesAnInterruptedChange(t *testing.T) {
 	// The change stops partway: guide.md is stored the new way, other.md is
 	// refused, and the sync ends before it moves the tags.
 	stack.refuse = map[string]bool{"other.md": true}
-	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs", "--frontmatter"); err == nil {
+	err := runGv(a, stdout, stderr, "sync", dir, "acme/docs", "--frontmatter")
+	if err == nil {
 		t.Fatal("the sync with a refused document succeeded")
+	}
+	if !strings.Contains(err.Error(), "--frontmatter change is unfinished") || strings.Contains(err.Error(), "tags were not changed") {
+		t.Fatalf("err = %v", err)
 	}
 	if !stack.frontmatter["guide.md"] {
 		t.Fatal("guide.md was not stored with the new setting")
@@ -753,5 +758,100 @@ func TestSyncFrontmatterOutsideGitComparesWhatEachDocumentHolds(t *testing.T) {
 	}
 	if got := stdout.String(); !strings.Contains(got, "+ guide.md") || strings.Contains(got, "other.md") || !strings.Contains(got, `~ tag sync.frontmatter={"generation":2,"globs":["other.*"]}`) {
 		t.Fatalf("plan = %q", got)
+	}
+}
+
+func TestSyncFrontmatterChangeDeletesOnlyWhatTheCommitsRemoved(t *testing.T) {
+	dir, git := gitRepoForTest(t)
+	writeFiles(t, dir, map[string]string{"guide.md": "---\ntitle: Guide\n---\nbody\n", "old.txt": "old\n"})
+	git("add", ".")
+	git("commit", "-q", "-m", "initial")
+	stack := newSyncStack()
+	a, stdout, stderr := startStack(t, stack)
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	// A document added some other way, which no file in the repository has.
+	extra := filepath.Join(t.TempDir(), "extra.txt")
+	if err := os.WriteFile(extra, []byte("extra\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runGv(a, stdout, stderr, "upload", extra, "--index", "acme/docs"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	git("rm", "-q", "old.txt")
+	git("commit", "-q", "-m", "remove old")
+	if err := runGv(a, stdout, stderr, "sync", dir, "acme/docs", "--frontmatter"); err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+	if _, ok := stack.objects["extra.txt"]; !ok {
+		t.Fatal("the frontmatter change deleted a document the commits did not remove")
+	}
+	if _, ok := stack.objects["old.txt"]; ok {
+		t.Fatal("the file the commits removed was not deleted")
+	}
+	if !stack.frontmatter["guide.md"] {
+		t.Fatal("guide.md was not stored with the new setting")
+	}
+}
+
+func TestEncodeUploadsEndsABatchBeforeTheBodyLimit(t *testing.T) {
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{
+		"a.md": "---\ntitle: A\n---\nbody\n",
+		"b.md": "---\ntitle: B\n---\nbody\n",
+		"c.md": "---\ntitle: C\n---\nbody\n",
+	})
+	config := &frontmatterConfig{globs: defaultFrontmatterGlobs}
+	files := collectUploadFiles(t, root, "")
+	for i := range files {
+		files[i].frontmatter = config
+	}
+	jobs, _, err := makeUploadJobs(files, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(jobs) != 1 || len(jobs[0].files) != 3 {
+		t.Fatalf("%d jobs", len(jobs))
+	}
+	// Room for one record and not two: each batch holds one document, and
+	// the batches hold every document in order.
+	limit := len(jobs[0].data) / 2
+	previous := maxBatchBody
+	maxBatchBody = limit
+	t.Cleanup(func() { maxBatchBody = previous })
+	jobs, _, err = makeUploadJobs(files, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, job := range jobs {
+		if len(job.files) != 1 || len(job.data) > limit || bytes.Count(job.data, []byte("\n")) != 1 {
+			t.Fatalf("job of %d files, %d bytes", len(job.files), len(job.data))
+		}
+		var record uploadRecord
+		if err := json.Unmarshal(job.data, &record); err != nil || record.Key != job.files[0].key || record.SearchFrom != "frontmatter" {
+			t.Fatalf("record %+v (%v) in the job for %s", record, err, job.files[0].key)
+		}
+		keys = append(keys, record.Key)
+	}
+	if !slices.Equal(keys, []string{"a.md", "b.md", "c.md"}) {
+		t.Fatalf("keys = %v", keys)
+	}
+}
+
+func TestRemoteFromSummaryKeepsOtherFieldsOnlyToCompareThem(t *testing.T) {
+	document := httpapi.DocumentSummary{
+		Key: "a.md", ContentBytes: 5, Searchable: true,
+		Metadata: taggedMetadata(httpapi.Metadata{
+			"path":  httpapi.NewStringMetadataValue("a.md"),
+			"title": httpapi.NewStringMetadataValue("A"),
+		}),
+	}
+	if remote := remoteFromSummary(document, false); remote.described != nil {
+		t.Fatalf("kept %v without comparing", remote.described)
+	}
+	if remote := remoteFromSummary(document, true); !mapsEqual(remote.described, map[string]string{"title": "string:A"}) {
+		t.Fatalf("described = %v", remote.described)
 	}
 }

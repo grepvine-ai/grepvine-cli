@@ -255,6 +255,9 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 	if len(plan.uploads) > 0 {
 		if err := a.uploadFiles(ctx, organization, index, status, true, plan.produce, encodeUploads); err != nil {
 			if _, ok := errors.AsType[*rejectedError](err); ok {
+				if frontmatterChanged {
+					return fmt.Errorf("%w; no documents were deleted and the --frontmatter change is unfinished: fix the documents that were not stored, then run sync again with the setting you want", err)
+				}
 				return fmt.Errorf("%w; no documents were deleted and the index tags were not changed", err)
 			}
 			return err
@@ -264,6 +267,9 @@ func (a *app) sync(ctx context.Context, organization, index, directory string, o
 		status.deleting(int64(len(plan.deletes)))
 		if err := a.deleteKeys(ctx, client, organization, index, plan.deletes, status); err != nil {
 			if _, ok := errors.AsType[*rejectedError](err); ok {
+				if frontmatterChanged {
+					return fmt.Errorf("%w; the --frontmatter change is unfinished: fix the documents that were not deleted, then run sync again with the setting you want", err)
+				}
 				return fmt.Errorf("%w; the index tags were not changed", err)
 			}
 			return err
@@ -615,7 +621,7 @@ func planFromGitDiff(directory string, changes []gitChange, warn func(string)) (
 
 // mergeSyncPlans joins the plan from a commit range with a full comparison
 // made in the same sync: every file either one uploads, in the order the
-// comparison listed them and then the rest, and every key either deletes.
+// comparison listed them and then the rest, and the keys the commits deleted.
 func mergeSyncPlans(diff, compared syncPlan) syncPlan {
 	merged := syncPlan{uploads: compared.uploads, skipped: max(diff.skipped, compared.skipped)}
 	planned := make(map[string]bool, len(compared.uploads))
@@ -627,14 +633,10 @@ func mergeSyncPlans(diff, compared syncPlan) syncPlan {
 			merged.uploads = append(merged.uploads, file)
 		}
 	}
-	deletes := map[string]bool{}
-	for _, key := range append(slices.Clone(diff.deletes), compared.deletes...) {
-		if !deletes[key] {
-			deletes[key] = true
-			merged.deletes = append(merged.deletes, key)
-		}
-	}
-	slices.Sort(merged.deletes)
+	// Only what the commits removed is deleted, as in any sync from a known
+	// commit: a document added some other way is not the comparison's to
+	// remove.
+	merged.deletes = diff.deletes
 	return merged
 }
 
@@ -667,7 +669,7 @@ type localEnumerator func(ctx context.Context, emit func(file uploadFile, info o
 func (a *app) planTwoWay(ctx context.Context, client *httpapi.Client, organization, index string, local localEnumerator, compareFrontmatter bool, warn func(string)) (syncPlan, error) {
 	remote := map[string]remoteDocument{}
 	err := listIndexDocuments(ctx, client, organization, index, func(document httpapi.DocumentSummary) {
-		remote[document.Key] = remoteFromSummary(document)
+		remote[document.Key] = remoteFromSummary(document, compareFrontmatter)
 	})
 	if err != nil {
 		return syncPlan{}, err
@@ -705,12 +707,18 @@ func (a *app) planTwoWay(ctx context.Context, client *httpapi.Client, organizati
 	return plan, nil
 }
 
-func remoteFromSummary(document httpapi.DocumentSummary) remoteDocument {
+// remoteFromSummary keeps what the comparison needs of a listed document. The
+// fields other than the file's own are kept only when describe is set, so a
+// sync that compares size and time alone holds no copy of them.
+func remoteFromSummary(document httpapi.DocumentSummary, describe bool) remoteDocument {
 	remote := remoteDocument{size: int64(document.ContentBytes), searchable: document.Searchable, searchFromLine: document.SearchFromLine.Or(1)}
 	if value, ok := document.Metadata["mtime"]; ok {
 		if stamp, ok := value.GetTaggedTimestampMetadataValue(); ok {
 			remote.mtime, remote.hasMtime = stamp.Value, true
 		}
+	}
+	if !describe {
+		return remote
 	}
 	for name, value := range document.Metadata {
 		if slices.Contains(fileMetadataFields, name) {

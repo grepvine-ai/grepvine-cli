@@ -27,6 +27,10 @@ import (
 	"github.com/grepvine-ai/grepvine-cli/internal/httpapi"
 )
 
+// maxBatchBody is the largest batch request body the API takes. It is a
+// variable so tests can make batches split sooner.
+var maxBatchBody = 128 << 20
+
 const (
 	maxBatchContent = 16 << 20
 	// maxDocumentSize is the largest document the service stores. Content up
@@ -510,8 +514,8 @@ func encodeUploads(ctx context.Context, names <-chan uploadFile, recursive bool,
 // its own for every file too large to share one and for every file that is
 // not text.
 func encodeChunk(ctx context.Context, results []readResult, recursive bool, warn func(string), consume func(uploadJob) error) error {
-	var body bytes.Buffer
-	encoder := json.NewEncoder(&body)
+	var body, line bytes.Buffer
+	encoder := json.NewEncoder(&line)
 	// Content is text, and HTML escaping would spell every <, > and & in it
 	// as six bytes.
 	encoder.SetEscapeHTML(false)
@@ -584,9 +588,19 @@ func encodeChunk(ctx context.Context, results []readResult, recursive bool, warn
 		if searchFrom {
 			record.SearchFrom = string(httpapi.SearchFromFrontmatter)
 		}
+		line.Reset()
 		if err := encoder.Encode(record); err != nil {
 			return err
 		}
+		// The content budget counts the files; escaping and metadata make
+		// the request larger, so a batch also ends before its body would
+		// pass the API's limit.
+		if body.Len() > 0 && body.Len()+line.Len() > maxBatchBody {
+			if err := flush(); err != nil {
+				return err
+			}
+		}
+		_, _ = body.Write(line.Bytes())
 		total += result.file.size
 		batch = append(batch, result.file)
 	}
