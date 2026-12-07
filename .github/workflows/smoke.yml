@@ -1,0 +1,65 @@
+name: Smoke test
+run-name: Smoke test · gv ${{ inputs.version || github.event.workflow_run.head_branch || 'latest' }}
+
+# Installs a released gv the way a user does and runs scripts/smoke.sh with it
+# against the production service: after every gv release, when the Grepvine
+# repository dispatches it after a production deploy, and by hand.
+#
+# The production environment holds the test's identity: the
+# GREPVINE_ORGANIZATION variable names an organization kept for this test, and
+# the GREPVINE_AGENT_SECRET secret is the secret of an agent in it with the
+# search, read, write, create_index and manage_index permissions.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: gv release to test, such as v0.4.0; empty tests the latest
+        type: string
+        required: false
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions:
+  contents: read
+
+# Runs share the organization but not an index; one at a time keeps the
+# service's view of the test simple.
+concurrency:
+  group: smoke
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    environment: production
+    steps:
+      # The script and the installer come from main; gv comes from the release.
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the released gv
+        env:
+          # A release run's head branch is its tag.
+          VERSION: ${{ inputs.version || github.event.workflow_run.head_branch }}
+        run: |
+          sh install.sh --bin-dir "$RUNNER_TEMP/bin" ${VERSION:+--version "$VERSION"}
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          installed=$("$RUNNER_TEMP/bin/gv" --version)
+          echo "$installed"
+          # gv prints its version without the tag's v.
+          if [ -n "$VERSION" ] && [[ "$installed" != *" ${VERSION#v} "* ]]; then
+            echo "::error::Installed $installed, not $VERSION."
+            exit 1
+          fi
+          echo "Tested: \`$installed\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the smoke test
+        env:
+          GREPVINE_ORGANIZATION: ${{ vars.GREPVINE_ORGANIZATION }}
+          GREPVINE_AGENT_SECRET: ${{ secrets.GREPVINE_AGENT_SECRET }}
+        run: scripts/smoke.sh

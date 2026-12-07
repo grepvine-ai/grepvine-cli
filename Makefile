@@ -8,7 +8,7 @@ LDFLAGS ?= -X main.version=$(VERSION)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build generate license lint test test-race verify verify-generated
+.PHONY: help build generate license lint smoke test test-race verify verify-generated
 
 help: ## Print available targets and their descriptions
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -31,6 +31,9 @@ test-race: ## Run the tests with the race detector
 
 build: ## Build gv into dist/
 	go build -trimpath -ldflags '$(LDFLAGS)' -o dist/gv ./cmd/gv
+
+smoke: build ## Run the smoke test with dist/gv against a live service (needs GREPVINE_ORGANIZATION)
+	GV=$(CURDIR)/dist/gv scripts/smoke.sh
 
 verify: lint test build ## Run lint, tests and build
 
