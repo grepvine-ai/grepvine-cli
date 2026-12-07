@@ -1224,6 +1224,8 @@ func (s *Server) handleChangePasswordRequest(args [0]string, argsEscaped bool, w
 //
 // Reports what a pending invitation offers, so the registration form can show it. The token travels in
 // the body, never in the URL. An invitation that was used, withdrawn or has expired is not found.
+// After too many invitations from one address are not found, this answers 429 with Retry-After: wait
+// that long and retry.
 //
 // POST /auth/invitations:check
 func (s *Server) handleCheckInvitationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
@@ -9673,7 +9675,8 @@ func (s *Server) handleQueryIndexRequest(args [2]string, argsEscaped bool, w htt
 // `invitation_required` when registration is by invitation and the request carries none, and code
 // `invitation_invalid` when the invitation it carries was already used, was withdrawn or has expired.
 // A valid invitation is accepted with the registration, and the account joins the organization it
-// names, if any.
+// names, if any. After too many refused invitations from one address, this answers 429 with
+// Retry-After: wait that long and retry.
 //
 // POST /auth/register
 func (s *Server) handleRegisterUserRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
