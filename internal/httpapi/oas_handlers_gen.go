@@ -41,6 +41,9 @@ func (c *codeRecorder) Unwrap() http.ResponseWriter {
 //
 // PUT /organizations/{organization}/agents/{agent}/managers/{user}
 func (s *Server) handleAddAgentManagerRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/agents/{agent}/managers/{user}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -216,7 +219,8 @@ func (s *Server) handleAddAgentManagerRequest(args [3]string, argsEscaped bool, 
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -273,6 +277,9 @@ func (s *Server) handleAddAgentManagerRequest(args [3]string, argsEscaped bool, 
 //
 // POST /organizations/{organization}/members
 func (s *Server) handleAddOrganizationMemberRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/members"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -455,7 +462,8 @@ func (s *Server) handleAddOrganizationMemberRequest(args [1]string, argsEscaped 
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -517,6 +525,9 @@ func (s *Server) handleAddOrganizationMemberRequest(args [1]string, argsEscaped 
 //
 // POST /device/authorizations/approve
 func (s *Server) handleApproveDeviceAuthorizationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/device/authorizations/approve"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -695,7 +706,8 @@ func (s *Server) handleApproveDeviceAuthorizationRequest(args [0]string, argsEsc
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -756,6 +768,9 @@ func (s *Server) handleApproveDeviceAuthorizationRequest(args [0]string, argsEsc
 //
 // POST /oauth/authorizations/approve
 func (s *Server) handleApproveOAuthAuthorizationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/oauth/authorizations/approve"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -934,7 +949,8 @@ func (s *Server) handleApproveOAuthAuthorizationRequest(args [0]string, argsEsca
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -992,6 +1008,9 @@ func (s *Server) handleApproveOAuthAuthorizationRequest(args [0]string, argsEsca
 //
 // PUT /auth/password
 func (s *Server) handleChangePasswordRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/auth/password"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -1170,7 +1189,8 @@ func (s *Server) handleChangePasswordRequest(args [0]string, argsEscaped bool, w
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -1229,6 +1249,9 @@ func (s *Server) handleChangePasswordRequest(args [0]string, argsEscaped bool, w
 //
 // POST /auth/invitations:check
 func (s *Server) handleCheckInvitationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/auth/invitations:check"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -1327,6 +1350,7 @@ func (s *Server) handleCheckInvitationRequest(args [0]string, argsEscaped bool, 
 			Body:             request,
 			RawBody:          rawBody,
 			Params:           middleware.Parameters{},
+			ParamsStruct:     nil,
 			Raw:              r,
 		}
 
@@ -1387,6 +1411,9 @@ func (s *Server) handleCheckInvitationRequest(args [0]string, argsEscaped bool, 
 //
 // POST /api-keys
 func (s *Server) handleCreateAPIKeyRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/api-keys"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -1565,7 +1592,8 @@ func (s *Server) handleCreateAPIKeyRequest(args [0]string, argsEscaped bool, w h
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -1624,6 +1652,9 @@ func (s *Server) handleCreateAPIKeyRequest(args [0]string, argsEscaped bool, w h
 //
 // POST /organizations/{organization}/agents
 func (s *Server) handleCreateAgentRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/agents"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -1806,7 +1837,8 @@ func (s *Server) handleCreateAgentRequest(args [1]string, argsEscaped bool, w ht
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -1864,6 +1896,9 @@ func (s *Server) handleCreateAgentRequest(args [1]string, argsEscaped bool, w ht
 //
 // POST /organizations/{organization}/agents/{agent}/secrets
 func (s *Server) handleCreateAgentSecretRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/agents/{agent}/secrets"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -2050,7 +2085,8 @@ func (s *Server) handleCreateAgentSecretRequest(args [2]string, argsEscaped bool
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -2108,6 +2144,9 @@ func (s *Server) handleCreateAgentSecretRequest(args [2]string, argsEscaped bool
 //
 // POST /organizations/{organization}/indexes
 func (s *Server) handleCreateIndexRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -2309,7 +2348,8 @@ func (s *Server) handleCreateIndexRequest(args [1]string, argsEscaped bool, w ht
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -2366,6 +2406,9 @@ func (s *Server) handleCreateIndexRequest(args [1]string, argsEscaped bool, w ht
 //
 // POST /organizations
 func (s *Server) handleCreateOrganizationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -2544,7 +2587,8 @@ func (s *Server) handleCreateOrganizationRequest(args [0]string, argsEscaped boo
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -2601,6 +2645,9 @@ func (s *Server) handleCreateOrganizationRequest(args [0]string, argsEscaped boo
 //
 // DELETE /organizations/{organization}/agents/{agent}
 func (s *Server) handleDeleteAgentRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/agents/{agent}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -2772,7 +2819,8 @@ func (s *Server) handleDeleteAgentRequest(args [2]string, argsEscaped bool, w ht
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -2830,6 +2878,9 @@ func (s *Server) handleDeleteAgentRequest(args [2]string, argsEscaped bool, w ht
 //
 // DELETE /organizations/{organization}/indexes/{index}/objects/{key}
 func (s *Server) handleDeleteDocumentRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes/{index}/objects/{key}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -3032,7 +3083,8 @@ func (s *Server) handleDeleteDocumentRequest(args [3]string, argsEscaped bool, w
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -3089,6 +3141,9 @@ func (s *Server) handleDeleteDocumentRequest(args [3]string, argsEscaped bool, w
 //
 // DELETE /organizations/{organization}/indexes/{index}
 func (s *Server) handleDeleteIndexRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes/{index}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -3279,7 +3334,8 @@ func (s *Server) handleDeleteIndexRequest(args [2]string, argsEscaped bool, w ht
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -3338,6 +3394,9 @@ func (s *Server) handleDeleteIndexRequest(args [2]string, argsEscaped bool, w ht
 //
 // POST /organizations/{organization}/indexes/{index}/objects:delete
 func (s *Server) handleDeleteObjectsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes/{index}/objects:delete"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -3547,7 +3606,8 @@ func (s *Server) handleDeleteObjectsRequest(args [2]string, argsEscaped bool, w 
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -3604,6 +3664,9 @@ func (s *Server) handleDeleteObjectsRequest(args [2]string, argsEscaped bool, w 
 //
 // DELETE /organizations/{organization}
 func (s *Server) handleDeleteOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -3771,7 +3834,8 @@ func (s *Server) handleDeleteOrganizationRequest(args [1]string, argsEscaped boo
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -3829,6 +3893,9 @@ func (s *Server) handleDeleteOrganizationRequest(args [1]string, argsEscaped boo
 //
 // POST /device/authorizations/deny
 func (s *Server) handleDenyDeviceAuthorizationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/device/authorizations/deny"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -4007,7 +4074,8 @@ func (s *Server) handleDenyDeviceAuthorizationRequest(args [0]string, argsEscape
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -4064,6 +4132,9 @@ func (s *Server) handleDenyDeviceAuthorizationRequest(args [0]string, argsEscape
 //
 // POST /oauth/authorizations/deny
 func (s *Server) handleDenyOAuthAuthorizationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/oauth/authorizations/deny"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -4242,7 +4313,8 @@ func (s *Server) handleDenyOAuthAuthorizationRequest(args [0]string, argsEscaped
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -4298,6 +4370,9 @@ func (s *Server) handleDenyOAuthAuthorizationRequest(args [0]string, argsEscaped
 //
 // GET /organizations/{organization}/agents/{agent}
 func (s *Server) handleGetAgentRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/agents/{agent}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -4465,7 +4540,8 @@ func (s *Server) handleGetAgentRequest(args [2]string, argsEscaped bool, w http.
 					In:   "path",
 				}: params.Agent,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -4522,6 +4598,9 @@ func (s *Server) handleGetAgentRequest(args [2]string, argsEscaped bool, w http.
 //
 // GET /auth/options
 func (s *Server) handleGetAuthOptionsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/auth/options"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -4601,6 +4680,7 @@ func (s *Server) handleGetAuthOptionsRequest(args [0]string, argsEscaped bool, w
 			Body:             nil,
 			RawBody:          rawBody,
 			Params:           middleware.Parameters{},
+			ParamsStruct:     nil,
 			Raw:              r,
 		}
 
@@ -4659,6 +4739,9 @@ func (s *Server) handleGetAuthOptionsRequest(args [0]string, argsEscaped bool, w
 //
 // GET /auth/me
 func (s *Server) handleGetCurrentUserRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/auth/me"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -4807,6 +4890,7 @@ func (s *Server) handleGetCurrentUserRequest(args [0]string, argsEscaped bool, w
 			Body:             nil,
 			RawBody:          rawBody,
 			Params:           middleware.Parameters{},
+			ParamsStruct:     nil,
 			Raw:              r,
 		}
 
@@ -4863,6 +4947,9 @@ func (s *Server) handleGetCurrentUserRequest(args [0]string, argsEscaped bool, w
 //
 // POST /device/authorizations/lookup
 func (s *Server) handleGetDeviceAuthorizationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/device/authorizations/lookup"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -5041,7 +5128,8 @@ func (s *Server) handleGetDeviceAuthorizationRequest(args [0]string, argsEscaped
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -5099,6 +5187,9 @@ func (s *Server) handleGetDeviceAuthorizationRequest(args [0]string, argsEscaped
 //
 // GET /organizations/{organization}/indexes/{index}/objects/{key}
 func (s *Server) handleGetDocumentRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes/{index}/objects/{key}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -5293,7 +5384,8 @@ func (s *Server) handleGetDocumentRequest(args [3]string, argsEscaped bool, w ht
 					In:   "header",
 				}: params.Range,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -5350,6 +5442,9 @@ func (s *Server) handleGetDocumentRequest(args [3]string, argsEscaped bool, w ht
 //
 // GET /organizations/{organization}/indexes/{index}
 func (s *Server) handleGetIndexRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes/{index}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -5536,7 +5631,8 @@ func (s *Server) handleGetIndexRequest(args [2]string, argsEscaped bool, w http.
 					In:   "path",
 				}: params.Index,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -5593,6 +5689,9 @@ func (s *Server) handleGetIndexRequest(args [2]string, argsEscaped bool, w http.
 //
 // GET /organizations/{organization}
 func (s *Server) handleGetOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -5775,7 +5874,8 @@ func (s *Server) handleGetOrganizationRequest(args [1]string, argsEscaped bool, 
 					In:   "path",
 				}: params.Organization,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -5835,6 +5935,9 @@ func (s *Server) handleGetOrganizationRequest(args [1]string, argsEscaped bool, 
 //
 // GET /organizations/{organization}/usage
 func (s *Server) handleGetOrganizationUsageRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/usage"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -6006,7 +6109,8 @@ func (s *Server) handleGetOrganizationUsageRequest(args [1]string, argsEscaped b
 					In:   "query",
 				}: params.Index,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -6065,6 +6169,9 @@ func (s *Server) handleGetOrganizationUsageRequest(args [1]string, argsEscaped b
 //
 // GET /auth/usernames/{name}
 func (s *Server) handleGetUsernameAvailabilityRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/auth/usernames/{name}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -6163,7 +6270,8 @@ func (s *Server) handleGetUsernameAvailabilityRequest(args [1]string, argsEscape
 					In:   "path",
 				}: params.Name,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -6220,6 +6328,9 @@ func (s *Server) handleGetUsernameAvailabilityRequest(args [1]string, argsEscape
 //
 // GET /api-keys
 func (s *Server) handleListAPIKeysRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/api-keys"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -6387,7 +6498,8 @@ func (s *Server) handleListAPIKeysRequest(args [0]string, argsEscaped bool, w ht
 					In:   "query",
 				}: params.Page,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -6444,6 +6556,9 @@ func (s *Server) handleListAPIKeysRequest(args [0]string, argsEscaped bool, w ht
 //
 // GET /organizations/{organization}/agents/{agent}/secrets
 func (s *Server) handleListAgentSecretsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/agents/{agent}/secrets"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -6611,7 +6726,8 @@ func (s *Server) handleListAgentSecretsRequest(args [2]string, argsEscaped bool,
 					In:   "path",
 				}: params.Agent,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -6667,6 +6783,9 @@ func (s *Server) handleListAgentSecretsRequest(args [2]string, argsEscaped bool,
 //
 // GET /organizations/{organization}/agents
 func (s *Server) handleListAgentsRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/agents"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -6838,7 +6957,8 @@ func (s *Server) handleListAgentsRequest(args [1]string, argsEscaped bool, w htt
 					In:   "query",
 				}: params.Page,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -6895,6 +7015,9 @@ func (s *Server) handleListAgentsRequest(args [1]string, argsEscaped bool, w htt
 //
 // GET /connections
 func (s *Server) handleListConnectionsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/connections"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -7043,6 +7166,7 @@ func (s *Server) handleListConnectionsRequest(args [0]string, argsEscaped bool, 
 			Body:             nil,
 			RawBody:          rawBody,
 			Params:           middleware.Parameters{},
+			ParamsStruct:     nil,
 			Raw:              r,
 		}
 
@@ -7101,6 +7225,9 @@ func (s *Server) handleListConnectionsRequest(args [0]string, argsEscaped bool, 
 //
 // GET /organizations/{organization}/indexes/{index}/objects
 func (s *Server) handleListDocumentsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes/{index}/objects"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -7303,7 +7430,8 @@ func (s *Server) handleListDocumentsRequest(args [2]string, argsEscaped bool, w 
 					In:   "query",
 				}: params.Delimiter,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -7359,6 +7487,9 @@ func (s *Server) handleListDocumentsRequest(args [2]string, argsEscaped bool, w 
 //
 // GET /organizations/{organization}/indexes
 func (s *Server) handleListIndexesRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -7553,7 +7684,8 @@ func (s *Server) handleListIndexesRequest(args [1]string, argsEscaped bool, w ht
 					In:   "query",
 				}: params.Prefix,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -7609,6 +7741,9 @@ func (s *Server) handleListIndexesRequest(args [1]string, argsEscaped bool, w ht
 //
 // GET /organizations/{organization}/members
 func (s *Server) handleListOrganizationMembersRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/members"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -7780,7 +7915,8 @@ func (s *Server) handleListOrganizationMembersRequest(args [1]string, argsEscape
 					In:   "query",
 				}: params.Page,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -7837,6 +7973,9 @@ func (s *Server) handleListOrganizationMembersRequest(args [1]string, argsEscape
 //
 // GET /organizations
 func (s *Server) handleListOrganizationsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -8023,7 +8162,8 @@ func (s *Server) handleListOrganizationsRequest(args [0]string, argsEscaped bool
 					In:   "query",
 				}: params.Page,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -8083,6 +8223,9 @@ func (s *Server) handleListOrganizationsRequest(args [0]string, argsEscaped bool
 //
 // POST /auth/login
 func (s *Server) handleLoginRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/auth/login"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -8181,6 +8324,7 @@ func (s *Server) handleLoginRequest(args [0]string, argsEscaped bool, w http.Res
 			Body:             request,
 			RawBody:          rawBody,
 			Params:           middleware.Parameters{},
+			ParamsStruct:     nil,
 			Raw:              r,
 		}
 
@@ -8238,6 +8382,9 @@ func (s *Server) handleLoginRequest(args [0]string, argsEscaped bool, w http.Res
 //
 // POST /auth/logout
 func (s *Server) handleLogoutRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/auth/logout"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -8401,7 +8548,8 @@ func (s *Server) handleLogoutRequest(args [0]string, argsEscaped bool, w http.Re
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -8460,6 +8608,9 @@ func (s *Server) handleLogoutRequest(args [0]string, argsEscaped bool, w http.Re
 //
 // POST /oauth/authorizations/lookup
 func (s *Server) handleLookupOAuthAuthorizationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/oauth/authorizations/lookup"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -8638,7 +8789,8 @@ func (s *Server) handleLookupOAuthAuthorizationRequest(args [0]string, argsEscap
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -8698,6 +8850,9 @@ func (s *Server) handleLookupOAuthAuthorizationRequest(args [0]string, argsEscap
 //
 // POST /device/token
 func (s *Server) handlePollDeviceTokenRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/device/token"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -8796,6 +8951,7 @@ func (s *Server) handlePollDeviceTokenRequest(args [0]string, argsEscaped bool, 
 			Body:             request,
 			RawBody:          rawBody,
 			Params:           middleware.Parameters{},
+			ParamsStruct:     nil,
 			Raw:              r,
 		}
 
@@ -8855,6 +9011,9 @@ func (s *Server) handlePollDeviceTokenRequest(args [0]string, argsEscaped bool, 
 //
 // PUT /organizations/{organization}/indexes/{index}/objects
 func (s *Server) handlePutDocumentRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes/{index}/objects"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -9072,7 +9231,8 @@ func (s *Server) handlePutDocumentRequest(args [2]string, argsEscaped bool, w ht
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -9139,6 +9299,9 @@ func (s *Server) handlePutDocumentRequest(args [2]string, argsEscaped bool, w ht
 //
 // POST /organizations/{organization}/indexes/{index}/objects:batch
 func (s *Server) handlePutObjectsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes/{index}/objects:batch"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -9348,7 +9511,8 @@ func (s *Server) handlePutObjectsRequest(args [2]string, argsEscaped bool, w htt
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -9409,6 +9573,9 @@ func (s *Server) handlePutObjectsRequest(args [2]string, argsEscaped bool, w htt
 //
 // POST /organizations/{organization}/indexes/{index}/query
 func (s *Server) handleQueryIndexRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes/{index}/query"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -9618,7 +9785,8 @@ func (s *Server) handleQueryIndexRequest(args [2]string, argsEscaped bool, w htt
 					In:   "query",
 				}: params.Page,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -9680,6 +9848,9 @@ func (s *Server) handleQueryIndexRequest(args [2]string, argsEscaped bool, w htt
 //
 // POST /auth/register
 func (s *Server) handleRegisterUserRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/auth/register"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -9778,6 +9949,7 @@ func (s *Server) handleRegisterUserRequest(args [0]string, argsEscaped bool, w h
 			Body:             request,
 			RawBody:          rawBody,
 			Params:           middleware.Parameters{},
+			ParamsStruct:     nil,
 			Raw:              r,
 		}
 
@@ -9834,6 +10006,9 @@ func (s *Server) handleRegisterUserRequest(args [0]string, argsEscaped bool, w h
 //
 // DELETE /organizations/{organization}/agents/{agent}/managers/{user}
 func (s *Server) handleRemoveAgentManagerRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/agents/{agent}/managers/{user}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -10009,7 +10184,8 @@ func (s *Server) handleRemoveAgentManagerRequest(args [3]string, argsEscaped boo
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -10066,6 +10242,9 @@ func (s *Server) handleRemoveAgentManagerRequest(args [3]string, argsEscaped boo
 //
 // DELETE /organizations/{organization}/members/{user}
 func (s *Server) handleRemoveOrganizationMemberRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/members/{user}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -10237,7 +10416,8 @@ func (s *Server) handleRemoveOrganizationMemberRequest(args [2]string, argsEscap
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -10294,6 +10474,9 @@ func (s *Server) handleRemoveOrganizationMemberRequest(args [2]string, argsEscap
 //
 // DELETE /api-keys/{api_key_id}
 func (s *Server) handleRevokeAPIKeyRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/api-keys/{api_key_id}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -10461,7 +10644,8 @@ func (s *Server) handleRevokeAPIKeyRequest(args [1]string, argsEscaped bool, w h
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -10518,6 +10702,9 @@ func (s *Server) handleRevokeAPIKeyRequest(args [1]string, argsEscaped bool, w h
 //
 // DELETE /organizations/{organization}/agents/{agent}/secrets/{secret_id}
 func (s *Server) handleRevokeAgentSecretRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/agents/{agent}/secrets/{secret_id}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -10693,7 +10880,8 @@ func (s *Server) handleRevokeAgentSecretRequest(args [3]string, argsEscaped bool
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -10751,6 +10939,9 @@ func (s *Server) handleRevokeAgentSecretRequest(args [3]string, argsEscaped bool
 //
 // DELETE /connections/{connection_id}
 func (s *Server) handleRevokeConnectionRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/connections/{connection_id}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -10918,7 +11109,8 @@ func (s *Server) handleRevokeConnectionRequest(args [1]string, argsEscaped bool,
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -10979,6 +11171,9 @@ func (s *Server) handleRevokeConnectionRequest(args [1]string, argsEscaped bool,
 //
 // POST /device/authorizations
 func (s *Server) handleStartDeviceAuthorizationRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/device/authorizations"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -11077,6 +11272,7 @@ func (s *Server) handleStartDeviceAuthorizationRequest(args [0]string, argsEscap
 			Body:             request,
 			RawBody:          rawBody,
 			Params:           middleware.Parameters{},
+			ParamsStruct:     nil,
 			Raw:              r,
 		}
 
@@ -11135,6 +11331,9 @@ func (s *Server) handleStartDeviceAuthorizationRequest(args [0]string, argsEscap
 //
 // PUT /organizations/{organization}/owner
 func (s *Server) handleTransferOrganizationOwnershipRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/owner"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -11317,7 +11516,8 @@ func (s *Server) handleTransferOrganizationOwnershipRequest(args [1]string, args
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -11378,6 +11578,9 @@ func (s *Server) handleTransferOrganizationOwnershipRequest(args [1]string, args
 //
 // PATCH /organizations/{organization}/agents/{agent}
 func (s *Server) handleUpdateAgentRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/agents/{agent}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -11564,7 +11767,8 @@ func (s *Server) handleUpdateAgentRequest(args [2]string, argsEscaped bool, w ht
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -11621,6 +11825,9 @@ func (s *Server) handleUpdateAgentRequest(args [2]string, argsEscaped bool, w ht
 //
 // PATCH /organizations/{organization}/indexes/{index}
 func (s *Server) handleUpdateIndexRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/indexes/{index}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -11826,7 +12033,8 @@ func (s *Server) handleUpdateIndexRequest(args [2]string, argsEscaped bool, w ht
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -11883,6 +12091,9 @@ func (s *Server) handleUpdateIndexRequest(args [2]string, argsEscaped bool, w ht
 //
 // PATCH /organizations/{organization}
 func (s *Server) handleUpdateOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -12065,7 +12276,8 @@ func (s *Server) handleUpdateOrganizationRequest(args [1]string, argsEscaped boo
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
@@ -12122,6 +12334,9 @@ func (s *Server) handleUpdateOrganizationRequest(args [1]string, argsEscaped boo
 //
 // PUT /organizations/{organization}/members/{user}
 func (s *Server) handleUpdateOrganizationMemberRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	// Set the matched route, so that instrumentation like otelhttp can use it
+	// as http.route.
+	r.Pattern = "/organizations/{organization}/members/{user}"
 	statusWriter := &codeRecorder{ResponseWriter: w}
 	w = statusWriter
 	otelAttrs := []attribute.KeyValue{
@@ -12308,7 +12523,8 @@ func (s *Server) handleUpdateOrganizationMemberRequest(args [2]string, argsEscap
 					In:   "header",
 				}: params.XCsrfToken,
 			},
-			Raw: r,
+			ParamsStruct: params,
+			Raw:          r,
 		}
 
 		type (
