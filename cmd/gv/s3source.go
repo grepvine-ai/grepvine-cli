@@ -614,7 +614,7 @@ func (s *s3Source) encodeUploads(ctx context.Context, names <-chan uploadFile, r
 	chunk := make([]readResult, 0, uploadBatchFiles)
 	var reserved, held int64
 	flush := func() error {
-		err := encodeChunk(chunk, recursive, warn, consume)
+		err := encodeChunk(ctx, chunk, recursive, warn, consume)
 		budget.Release(held)
 		chunk, reserved, held = chunk[:0], 0, 0
 		return err

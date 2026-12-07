@@ -95,6 +95,18 @@ Keep an index in step with a directory or a git repository. After the first sync
 gv sync docs example/docs
 ```
 
+Markdown files often begin with a YAML frontmatter block between `---` lines. With `--frontmatter`, `upload` and `sync` search such files from the line after the block, so a search matches the text rather than its header, and store the block's fields as metadata beside `path`, `size` and `mtime`. Search results keep the file's own line numbers. Only `*.md`, `*.mdx`, `*.markdown`, `*.qmd` and `*.Rmd` files are read this way; `--frontmatter-glob` names other patterns. Other files, such as multi-document YAML that also begins with `---`, are uploaded as they are:
+
+```sh
+gv sync docs example/docs --frontmatter
+gv upload --recursive docs --index example/docs --frontmatter-glob '*.md' --frontmatter-glob '*.txt'
+gv search example/docs retention --filter "type = 'table' AND stale_after > CURRENT_DATE"
+```
+
+A block counts when its first line is `---`, a later line is `---` or `...`, that closing line ends within the first 64 KiB, and at least one line follows it; otherwise the whole file is searched. Strings, integers and booleans are stored as they are, other numbers as numbers, and dates as timestamps (a date alone is midnight UTC; a quoted date in `stale_after` or a field ending in `.at` counts too). Nested fields are named with dots (`owner.team`), nulls are left out, a list of entries is stored as its count (`sources.count`; `verified` also stores `verified.last_at`), and lists of plain values such as `tags` are not stored yet. A document holds at most 64 metadata fields; when a block has more, `type`, `title`, `description`, `resource`, `status`, `stale_after`, the `generated.*` fields and the counts are kept first. A block that is not valid YAML leaves the file with only its own fields, and a warning. `sync` records the patterns in the index's `sync.frontmatter` tag, and when they change, including turning `--frontmatter` on or off, it uploads the files the old or new patterns match whose fields or search start would change, even if their content did not; other files keep the metadata they have. If such a sync stops partway, the next one compares every file again, whichever setting it asks for.
+
+Two `upload` runs over the same files send the same requests, so an upload that stopped partway can be run again without storing anything twice. A rerun is answered with the earlier result, though, when a document changed some other way in between, including an upload of the same files with another `--frontmatter` setting: switching back with `upload` may leave the documents as the other upload stored them. Use `sync` to change the setting of files that did not change.
+
 Manage indexes, including their Markdown descriptions and key/value tags:
 
 ```sh
@@ -163,7 +175,7 @@ A request the agent's ceiling does not allow fails with the permission it lacks;
 Add `--json` to print one JSON object per line, with fields as in the API:
 
 - `search`: one result per line. `matches[].offset` counts bytes from the start of the document; subtract `text_start_offset` to find the match within `text`.
-- `list`: one document per line; with `--delimiter`, each common prefix comes first as `{"prefix": ...}`.
+- `list`: one document per line; with `--delimiter`, each common prefix comes first as `{"prefix": ...}`. A document uploaded with `--frontmatter` whose search starts after its frontmatter block has `search_from_line`, the first line a search matches; without it, search starts at line 1.
 - `whoami`, and the `org`, `member`, `agent`, `key` and `index` commands: the objects they show.
 - `put`: the stored document's `{"key", "revision"}`.
 - `delete`: one result per key, in order: `{"key", "revision"}` when deleted, `{"key", "error"}` when not.
