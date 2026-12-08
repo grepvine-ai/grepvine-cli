@@ -6,8 +6,8 @@ package main
 import (
 	"fmt"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 )
 
@@ -53,7 +53,7 @@ every organization you belong to, and to create indexes, for 90 days. A key neve
 				return err
 			}
 			fmt.Fprintf(a.stderr, "Created API key %s (%s): %s. Store it now; it is not shown again.\n",
-				created.Name.Or(""), created.ID.Or(uuid.Nil), describeKeyScope(created))
+				created.Name.Or(""), created.ID.Or(uuid.Nil()), describeKeyScope(created))
 			fmt.Fprintln(a.stdout, key)
 			return nil
 		},

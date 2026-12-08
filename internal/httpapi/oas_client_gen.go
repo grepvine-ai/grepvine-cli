@@ -8107,7 +8107,7 @@ func (c *Client) sendRevokeAPIKey(ctx context.Context, params RevokeAPIKeyParams
 			Explode: false,
 		})
 		if err := func() error {
-			return e.EncodeValue(conv.UUIDToString(params.APIKeyID))
+			return e.EncodeValue(conv.UUIDOfToString(params.APIKeyID))
 		}(); err != nil {
 			return res, errors.Wrap(err, "encode path")
 		}
@@ -8312,7 +8312,7 @@ func (c *Client) sendRevokeAgentSecret(ctx context.Context, params RevokeAgentSe
 			Explode: false,
 		})
 		if err := func() error {
-			return e.EncodeValue(conv.UUIDToString(params.SecretID))
+			return e.EncodeValue(conv.UUIDOfToString(params.SecretID))
 		}(); err != nil {
 			return res, errors.Wrap(err, "encode path")
 		}
@@ -8474,7 +8474,7 @@ func (c *Client) sendRevokeConnection(ctx context.Context, params RevokeConnecti
 			Explode: false,
 		})
 		if err := func() error {
-			return e.EncodeValue(conv.UUIDToString(params.ConnectionID))
+			return e.EncodeValue(conv.UUIDOfToString(params.ConnectionID))
 		}(); err != nil {
 			return res, errors.Wrap(err, "encode path")
 		}

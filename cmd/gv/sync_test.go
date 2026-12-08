@@ -20,8 +20,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/google/uuid"
+	"uuid"
 
 	"github.com/grepvine-ai/grepvine-cli/internal/httpapi"
 )
