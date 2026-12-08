@@ -23,8 +23,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/ogen-go/ogen/ogenerrors"
 
 	"github.com/grepvine-ai/grepvine-cli/internal/httpapi"

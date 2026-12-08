@@ -16,8 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	ogenhttp "github.com/ogen-go/ogen/http"
 	"github.com/spf13/cobra"
 
@@ -259,7 +259,7 @@ func (a *app) putDocument(ctx context.Context, organization, index, key, source 
 	params := httpapi.PutDocumentParams{
 		Organization:   httpapi.Name(organization),
 		Index:          httpapi.IndexName(index),
-		IdempotencyKey: uuid.NewString(),
+		IdempotencyKey: uuid.New().String(),
 	}
 	if options.ifMatch != "" {
 		params.IfMatch = httpapi.NewOptString(options.ifMatch)
@@ -410,7 +410,7 @@ func (a *app) deleteDocuments(ctx context.Context, organization, index string, k
 		response, err := client.DeleteObjects(ctx, &httpapi.DeleteObjectsRequest{Objects: records}, httpapi.DeleteObjectsParams{
 			Organization:   httpapi.Name(organization),
 			Index:          httpapi.IndexName(index),
-			IdempotencyKey: uuid.NewString(),
+			IdempotencyKey: uuid.New().String(),
 		})
 		if err != nil {
 			return fmt.Errorf("delete documents: %w", friendlyAPIError(err))

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+	"uuid"
 
-	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
 	"github.com/grepvine-ai/grepvine-cli/internal/httpapi"
@@ -730,7 +730,7 @@ secret keeps working.`,
 // prefix, the start of it, or the secret itself.
 func matchSecret(secrets []httpapi.AgentSecret, value string) (uuid.UUID, error) {
 	if value == "" {
-		return uuid.Nil, errors.New("name the secret by its ID or prefix")
+		return uuid.Nil(), errors.New("name the secret by its ID or prefix")
 	}
 	var found []httpapi.AgentSecret
 	for _, secret := range secrets {
@@ -749,5 +749,5 @@ func matchSecret(secrets []httpapi.AgentSecret, value string) (uuid.UUID, error)
 	if len(found) > 1 {
 		problem = "more than one secret matches"
 	}
-	return uuid.Nil, fmt.Errorf("%s %q; the agent's secrets are: %s", problem, value, orNone(strings.Join(prefixes, ", ")))
+	return uuid.Nil(), fmt.Errorf("%s %q; the agent's secrets are: %s", problem, value, orNone(strings.Join(prefixes, ", ")))
 }

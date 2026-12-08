@@ -6,6 +6,7 @@ import (
 	"math/bits"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/go-faster/errors"
 	"github.com/go-faster/jx"
@@ -24,7 +25,7 @@ func (s *APIKey) Encode(e *jx.Encoder) {
 func (s *APIKey) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("id")
-		json.EncodeUUID(e, s.ID)
+		json.EncodeUUIDOf(e, s.ID)
 	}
 	{
 		e.FieldStart("name")
@@ -110,7 +111,7 @@ func (s *APIKey) Decode(d *jx.Decoder) error {
 		case "id":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ID = v
 				if err != nil {
 					return err
@@ -300,7 +301,7 @@ func (s *APIKeyCreated) Encode(e *jx.Encoder) {
 func (s *APIKeyCreated) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("id")
-		json.EncodeUUID(e, s.ID)
+		json.EncodeUUIDOf(e, s.ID)
 	}
 	{
 		e.FieldStart("name")
@@ -391,7 +392,7 @@ func (s *APIKeyCreated) Decode(d *jx.Decoder) error {
 		case "id":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ID = v
 				if err != nil {
 					return err
@@ -865,7 +866,7 @@ func (s *Agent) Encode(e *jx.Encoder) {
 func (s *Agent) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("id")
-		json.EncodeUUID(e, s.ID)
+		json.EncodeUUIDOf(e, s.ID)
 	}
 	{
 		e.FieldStart("name")
@@ -945,7 +946,7 @@ func (s *Agent) Decode(d *jx.Decoder) error {
 		case "id":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ID = v
 				if err != nil {
 					return err
@@ -1456,7 +1457,7 @@ func (s *AgentSecret) Encode(e *jx.Encoder) {
 func (s *AgentSecret) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("id")
-		json.EncodeUUID(e, s.ID)
+		json.EncodeUUIDOf(e, s.ID)
 	}
 	{
 		e.FieldStart("prefix")
@@ -1507,7 +1508,7 @@ func (s *AgentSecret) Decode(d *jx.Decoder) error {
 		case "id":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ID = v
 				if err != nil {
 					return err
@@ -1637,7 +1638,7 @@ func (s *AgentSecretCreated) Encode(e *jx.Encoder) {
 func (s *AgentSecretCreated) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("id")
-		json.EncodeUUID(e, s.ID)
+		json.EncodeUUIDOf(e, s.ID)
 	}
 	{
 		e.FieldStart("prefix")
@@ -1671,7 +1672,7 @@ func (s *AgentSecretCreated) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("client_id")
-		json.EncodeUUID(e, s.ClientID)
+		json.EncodeUUIDOf(e, s.ClientID)
 	}
 }
 
@@ -1698,7 +1699,7 @@ func (s *AgentSecretCreated) Decode(d *jx.Decoder) error {
 		case "id":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ID = v
 				if err != nil {
 					return err
@@ -1776,7 +1777,7 @@ func (s *AgentSecretCreated) Decode(d *jx.Decoder) error {
 		case "client_id":
 			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ClientID = v
 				if err != nil {
 					return err
@@ -2165,7 +2166,7 @@ func (s *Connection) Encode(e *jx.Encoder) {
 func (s *Connection) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("id")
-		json.EncodeUUID(e, s.ID)
+		json.EncodeUUIDOf(e, s.ID)
 	}
 	{
 		e.FieldStart("client_name")
@@ -2238,7 +2239,7 @@ func (s *Connection) Decode(d *jx.Decoder) error {
 		case "id":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ID = v
 				if err != nil {
 					return err
@@ -5338,7 +5339,7 @@ func (s *Index) Encode(e *jx.Encoder) {
 func (s *Index) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("id")
-		json.EncodeUUID(e, s.ID)
+		json.EncodeUUIDOf(e, s.ID)
 	}
 	{
 		e.FieldStart("organization")
@@ -5426,7 +5427,7 @@ func (s *Index) Decode(d *jx.Decoder) error {
 		case "id":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ID = v
 				if err != nil {
 					return err
@@ -5941,7 +5942,7 @@ func (s *IndexSummary) Encode(e *jx.Encoder) {
 func (s *IndexSummary) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("id")
-		json.EncodeUUID(e, s.ID)
+		json.EncodeUUIDOf(e, s.ID)
 	}
 	{
 		e.FieldStart("organization")
@@ -6013,7 +6014,7 @@ func (s *IndexSummary) Decode(d *jx.Decoder) error {
 		case "id":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ID = v
 				if err != nil {
 					return err
@@ -9030,7 +9031,7 @@ func (o OptUUID) Encode(e *jx.Encoder) {
 	if !o.Set {
 		return
 	}
-	json.EncodeUUID(e, o.Value)
+	json.EncodeUUIDOf(e, o.Value)
 }
 
 // Decode decodes uuid.UUID from json.
@@ -9039,7 +9040,7 @@ func (o *OptUUID) Decode(d *jx.Decoder) error {
 		return errors.New("invalid: unable to decode OptUUID to nil")
 	}
 	o.Set = true
-	v, err := json.DecodeUUID(d)
+	v, err := json.DecodeUUIDOf[uuid.UUID](d)
 	if err != nil {
 		return err
 	}
@@ -9071,7 +9072,7 @@ func (s *Organization) Encode(e *jx.Encoder) {
 func (s *Organization) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("id")
-		json.EncodeUUID(e, s.ID)
+		json.EncodeUUIDOf(e, s.ID)
 	}
 	{
 		e.FieldStart("name")
@@ -9118,7 +9119,7 @@ func (s *Organization) Decode(d *jx.Decoder) error {
 		case "id":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ID = v
 				if err != nil {
 					return err
@@ -12769,7 +12770,7 @@ func (s *User) Encode(e *jx.Encoder) {
 func (s *User) encodeFields(e *jx.Encoder) {
 	{
 		e.FieldStart("id")
-		json.EncodeUUID(e, s.ID)
+		json.EncodeUUIDOf(e, s.ID)
 	}
 	{
 		e.FieldStart("name")
@@ -12811,7 +12812,7 @@ func (s *User) Decode(d *jx.Decoder) error {
 		case "id":
 			requiredBitSet[0] |= 1 << 0
 			if err := func() error {
-				v, err := json.DecodeUUID(d)
+				v, err := json.DecodeUUIDOf[uuid.UUID](d)
 				s.ID = v
 				if err != nil {
 					return err

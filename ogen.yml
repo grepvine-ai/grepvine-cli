@@ -2,7 +2,3 @@
 generator:
   # ogen's built-in initialisms, plus ETag so the header's Go name is ETag rather than Etag.
   initialisms: [inherit, ETag]
-  features:
-    # Keep github.com/google/uuid, which gv uses, rather than the standard
-    # library's uuid that ogen picks for Go 1.27 and later.
-    disable: [format/stdlib_uuid]
