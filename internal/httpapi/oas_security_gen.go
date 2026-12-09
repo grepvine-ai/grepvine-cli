@@ -34,7 +34,8 @@ type SecurityHandler interface {
 	//    secret does, and the answer's `expires_in` says so.
 	//
 	// A successful answer is `{"access_token": "gvt_…", "token_type": "Bearer", "expires_in": 900,
-	// "scope": "search read"}`. There is no refresh token: exchange the secret again before the token
+	// "scope": "search read"}`. It always includes `expires_in`: the token's remaining lifetime as a whole
+	// number of seconds, at least 1. There is no refresh token: exchange the secret again before the token
 	// expires.
 	//
 	// An error answers `{"error": "…", "error_description": "…"}`: 401 `invalid_client` for a secret
@@ -351,7 +352,8 @@ type SecuritySource interface {
 	//    secret does, and the answer's `expires_in` says so.
 	//
 	// A successful answer is `{"access_token": "gvt_…", "token_type": "Bearer", "expires_in": 900,
-	// "scope": "search read"}`. There is no refresh token: exchange the secret again before the token
+	// "scope": "search read"}`. It always includes `expires_in`: the token's remaining lifetime as a whole
+	// number of seconds, at least 1. There is no refresh token: exchange the secret again before the token
 	// expires.
 	//
 	// An error answers `{"error": "…", "error_description": "…"}`: 401 `invalid_client` for a secret
