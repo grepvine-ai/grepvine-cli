@@ -18,8 +18,8 @@ import (
 )
 
 // refreshBefore is how long before an agent token expires gv exchanges the
-// secret again, so a request never goes out with a token about to lapse.
-const refreshBefore = time.Minute
+// secret again, so a token does not lapse while a request is in flight.
+const refreshBefore = 3 * time.Minute
 
 // agentTokens exchanges an agent secret for short-lived agent tokens at the
 // token endpoint and hands out the current one, exchanging again shortly
@@ -70,8 +70,8 @@ func (t *agentTokens) current(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// Refresh a minute early, or after three quarters of a short lifetime.
-	t.token, t.refresh = token, t.now().Add(lifetime-min(refreshBefore, lifetime/4))
+	// Refresh three minutes early, or halfway through a short lifetime.
+	t.token, t.refresh = token, t.now().Add(lifetime-min(refreshBefore, lifetime/2))
 	return token, nil
 }
 
