@@ -2568,7 +2568,7 @@
       },
       "agentToken": {
         "type": "oauth2",
-        "description": "An agent working alone, such as a CI job, exchanges its agent secret (`gvs_\u2026`) for an agent token\n(`gvt_\u2026`) and sends the token as `Authorization: Bearer`. The secret itself is never sent with API\nrequests.\n\nThe token URL is at the service root, not under `/v1`. Send a `POST` with an\n`application/x-www-form-urlencoded` body of at most 16 KiB, each parameter at most once:\n\n- `grant_type`: `client_credentials`.\n- `client_secret`: the agent secret. Alternatively send it with HTTP Basic authentication, with the\n  agent's `id` as the user name and the secret as the password, but not both.\n- `client_id` (optional): the agent's `id`, returned as `client_id` when the secret is created. The\n  secret alone identifies the agent; a `client_id` that is sent, here or as a non-empty HTTP Basic\n  user name, must match it, or the exchange fails with `invalid_client`.\n- `scope` (optional): space-separated permissions, to get a token narrower than the agent's\n  permissions.\n- `expires_in` (optional): the token's lifetime in seconds, from 60 to 3600. Defaults to 900. A token never\n  outlives its secret: one exchanged shortly before the secret expires ends when the secret does, and the\n  answer's `expires_in` says so.\n\nA successful answer is `{\"access_token\": \"gvt_\u2026\", \"token_type\": \"Bearer\", \"expires_in\": 900,\n\"scope\": \"search read\"}`. There is no refresh token: exchange the secret again before the token\nexpires.\n\nAn error answers `{\"error\": \"\u2026\", \"error_description\": \"\u2026\"}`: 401 `invalid_client` for a secret that is\nunknown, revoked or expired, or belongs to a disabled agent; 400 `invalid_scope` for a scope beyond the\nagent's permissions; 400 `invalid_request` for a missing or malformed parameter. Exchanging too often\nis refused with 429 and a `Retry-After` header that says how many seconds to wait.\n\nAn agent working alone sees only its own organization, and only the operations that list this scheme.\n",
+        "description": "An agent working alone, such as a CI job, exchanges its agent secret (`gvs_\u2026`) for an agent token\n(`gvt_\u2026`) and sends the token as `Authorization: Bearer`. The secret itself is never sent with API\nrequests.\n\nThe token URL is at the service root, not under `/v1`. Send a `POST` with an\n`application/x-www-form-urlencoded` body of at most 16 KiB, each parameter at most once:\n\n- `grant_type`: `client_credentials`.\n- `client_secret`: the agent secret. Alternatively send it with HTTP Basic authentication, with the\n  agent's `id` as the user name and the secret as the password, but not both.\n- `client_id` (optional): the agent's `id`, returned as `client_id` when the secret is created. The\n  secret alone identifies the agent; a `client_id` that is sent, here or as a non-empty HTTP Basic\n  user name, must match it, or the exchange fails with `invalid_client`.\n- `scope` (optional): space-separated permissions, to get a token narrower than the agent's\n  permissions.\n- `expires_in` (optional): the token's lifetime in seconds, from 60 to 3600. Defaults to 900. A token never\n  outlives its secret: one exchanged shortly before the secret expires ends when the secret does, and the\n  answer's `expires_in` says so.\n\nA successful answer is `{\"access_token\": \"gvt_\u2026\", \"token_type\": \"Bearer\", \"expires_in\": 900,\n\"scope\": \"search read\"}`. It always includes `expires_in`: the token's remaining lifetime as a whole\nnumber of seconds, at least 1. There is no refresh token: exchange the secret again before the token\nexpires.\n\nAn error answers `{\"error\": \"\u2026\", \"error_description\": \"\u2026\"}`: 401 `invalid_client` for a secret that is\nunknown, revoked or expired, or belongs to a disabled agent; 400 `invalid_scope` for a scope beyond the\nagent's permissions; 400 `invalid_request` for a missing or malformed parameter. Exchanging too often\nis refused with 429 and a `Retry-After` header that says how many seconds to wait.\n\nAn agent working alone sees only its own organization, and only the operations that list this scheme.\n",
         "flows": {
           "clientCredentials": {
             "tokenUrl": "https://api.grepvine.ai/oauth/token",
@@ -4820,7 +4820,8 @@
           },
           "if_match": {
             "description": "A revision. The document is stored only if it still has this revision; otherwise its result has the error `precondition_failed`.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 256
           },
           "if_none_match": {
             "description": "Set to `*` to store the document only if no document has this key yet; otherwise its result has the error `precondition_failed`.",
@@ -4856,7 +4857,8 @@
           },
           "if_match": {
             "description": "A revision. The document is deleted only if it still has this revision; otherwise its result has the error `precondition_failed`.",
-            "type": "string"
+            "type": "string",
+            "maxLength": 256
           }
         }
       },
