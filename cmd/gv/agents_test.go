@@ -147,8 +147,7 @@ func TestAgentSecretPrecedence(t *testing.T) {
 	}
 }
 
-// gv exchanges the secret once, sends only the token to the API, and
-// exchanges again shortly before the token expires.
+// gv exchanges the secret once and sends only the token to the API.
 func TestAgentSecretExchange(t *testing.T) {
 	var exchanges atomic.Int32
 	var mu sync.Mutex
@@ -199,19 +198,6 @@ func TestAgentSecretExchange(t *testing.T) {
 		}
 	}
 
-	tokens := newAgentTokens("gvs_secret", server.URL, http.DefaultClient)
-	now := time.Now()
-	tokens.now = func() time.Time { return now }
-	first, _ := tokens.current(t.Context())
-	now = now.Add(13 * time.Minute)
-	if again, _ := tokens.current(t.Context()); again != first {
-		t.Fatal("exchanged again before the refresh time")
-	}
-	now = now.Add(time.Minute + time.Second)
-	if next, _ := tokens.current(t.Context()); next == first {
-		t.Fatal("did not exchange again a minute before expiry")
-	}
-
 	bad := newAgentTokens("gvs_wrong", server.URL+"/v1", http.DefaultClient)
 	if _, err := bad.current(t.Context()); err == nil || !strings.Contains(err.Error(), "invalid_client") || !strings.Contains(err.Error(), "gv agent secret create") {
 		t.Fatalf("invalid secret error = %v", err)
@@ -224,6 +210,46 @@ func TestAgentSecretExchange(t *testing.T) {
 	defer busy.Close()
 	if _, err := newAgentTokens("gvs_secret", busy.URL, http.DefaultClient).current(t.Context()); err == nil || !strings.Contains(err.Error(), "slow down and retry in 7 seconds") {
 		t.Fatalf("too many exchanges error = %v", err)
+	}
+}
+
+// gv exchanges the secret again three minutes before a token expires, at 12:00
+// of the default 15 minutes, or halfway through a token that lasts less than
+// six minutes.
+func TestAgentTokenRenewal(t *testing.T) {
+	for _, test := range []struct {
+		lifetime    int // seconds
+		keep, renew time.Duration
+	}{
+		{900, 11*time.Minute + 59*time.Second, 12 * time.Minute},
+		{360, 2*time.Minute + 59*time.Second, 3 * time.Minute},
+		{240, 119 * time.Second, 2 * time.Minute},
+		{60, 29 * time.Second, 30 * time.Second},
+	} {
+		t.Run(fmt.Sprintf("%ds", test.lifetime), func(t *testing.T) {
+			var exchanges atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				fmt.Fprintf(w, `{"access_token":"gvt_%d","token_type":"Bearer","expires_in":%d}`, exchanges.Add(1), test.lifetime)
+			}))
+			defer server.Close()
+			tokens := newAgentTokens("gvs_secret", server.URL, http.DefaultClient)
+			start := time.Now()
+			now := start
+			tokens.now = func() time.Time { return now }
+			first, err := tokens.current(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			now = start.Add(test.keep)
+			if again, err := tokens.current(t.Context()); err != nil || again != first {
+				t.Errorf("exchanged again at %s: %q, %v", test.keep, again, err)
+			}
+			now = start.Add(test.renew)
+			if next, err := tokens.current(t.Context()); err != nil || next == first {
+				t.Errorf("kept at %s: %q, %v", test.renew, next, err)
+			}
+		})
 	}
 }
 
