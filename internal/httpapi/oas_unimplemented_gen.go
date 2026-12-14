@@ -67,7 +67,7 @@ func (UnimplementedHandler) ApproveOAuthAuthorization(ctx context.Context, req *
 //
 // Changes the signed-in account's password after checking the current one. Every other session of the
 // account is signed out; the session that made the request stays signed in, and API keys keep working.
-// A 401 means the current password was wrong.
+// A 403 with code `incorrect_password` means the current password was wrong.
 //
 // PUT /auth/password
 func (UnimplementedHandler) ChangePassword(ctx context.Context, req *ChangePasswordRequest, params ChangePasswordParams) (r ChangePasswordRes, _ error) {

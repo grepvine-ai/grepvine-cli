@@ -2231,6 +2231,7 @@ func (s *ForbiddenHeaders) SetResponse(val Error) {
 
 func (*ForbiddenHeaders) addAgentManagerRes()           {}
 func (*ForbiddenHeaders) approveOAuthAuthorizationRes() {}
+func (*ForbiddenHeaders) changePasswordRes()            {}
 func (*ForbiddenHeaders) createAgentRes()               {}
 func (*ForbiddenHeaders) createAgentSecretRes()         {}
 func (*ForbiddenHeaders) deleteAgentRes()               {}
@@ -2641,9 +2642,9 @@ func (s *IndexPage) SetPagination(val Pagination) {
 type IndexScope []IndexName
 
 // Where an index is in its life. `creating`: not usable yet. `ready`: the only state that answers
-// searches. `recreate_required`: answers nothing until it is deleted, created again and its documents
-// written again. `deleting`: deletion is in progress. `delete_failed`: deletion did not finish and is
-// retried.
+// searches. `recreate_required`: answers nothing until it is deleted and created again, or recreated
+// by support, and its documents written again. `deleting`: deletion is in progress. `delete_failed`:
+// deletion did not finish and is retried.
 // Ref: #/components/schemas/IndexState
 type IndexState string
 
