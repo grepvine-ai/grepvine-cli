@@ -326,7 +326,7 @@
     "/auth/password": {
       "put": {
         "summary": "Change the current password",
-        "description": "Changes the signed-in account's password after checking the current one. Every other session of the account is signed out; the session that made the request stays signed in, and API keys keep working. A 401 means the current password was wrong.",
+        "description": "Changes the signed-in account's password after checking the current one. Every other session of the account is signed out; the session that made the request stays signed in, and API keys keep working. A 403 with code `incorrect_password` means the current password was wrong.",
         "operationId": "changePassword",
         "tags": [
           "Authentication"
@@ -352,6 +352,9 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -4403,7 +4406,7 @@
         }
       },
       "IndexState": {
-        "description": "Where an index is in its life. `creating`: not usable yet. `ready`: the only state that answers searches. `recreate_required`: answers nothing until it is deleted, created again and its documents written again. `deleting`: deletion is in progress. `delete_failed`: deletion did not finish and is retried.",
+        "description": "Where an index is in its life. `creating`: not usable yet. `ready`: the only state that answers searches. `recreate_required`: answers nothing until it is deleted and created again, or recreated by support, and its documents written again. `deleting`: deletion is in progress. `delete_failed`: deletion did not finish and is retried.",
         "type": "string",
         "enum": [
           "creating",

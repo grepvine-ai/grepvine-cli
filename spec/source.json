@@ -1,6 +1,6 @@
 {
   "repository": "grepvine-ai/grepvine",
-  "commit": "69474a6b6a4b246a8cc80bdcb642033c65720632",
+  "commit": "3846849ec9f6942bd0f602c63bc52e02bda47cac",
   "path": "api/openapi.yaml",
   "operations": [
     "registerUser",
@@ -58,5 +58,5 @@
     "deleteObjects",
     "queryIndex"
   ],
-  "snapshot_sha256": "45ed1610e99a14f84ba24dbff0a2153c49a8b36a16630df0caaa11d8d1abd065"
+  "snapshot_sha256": "f33cd23b2af8e37471df0d42149dede79464c93938a034d4c773ee0e1e7148d6"
 }
