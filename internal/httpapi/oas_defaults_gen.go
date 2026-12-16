@@ -36,4 +36,8 @@ func (s *QueryRequest) setDefaults() {
 		val := int(0)
 		s.LinesAfter.SetTo(val)
 	}
+	{
+		val := QueryRequestOutput("matches")
+		s.Output.SetTo(val)
+	}
 }

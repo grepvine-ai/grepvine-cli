@@ -4576,6 +4576,52 @@ func (o OptNilDateTime) Or(d time.Time) time.Time {
 	return d
 }
 
+// NewOptQueryCount returns new OptQueryCount with value set to v.
+func NewOptQueryCount(v QueryCount) OptQueryCount {
+	return OptQueryCount{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptQueryCount is optional QueryCount.
+type OptQueryCount struct {
+	Value QueryCount
+	Set   bool
+}
+
+// IsSet returns true if OptQueryCount was set.
+func (o OptQueryCount) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptQueryCount) Reset() {
+	var v QueryCount
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptQueryCount) SetTo(v QueryCount) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptQueryCount) Get() (v QueryCount, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptQueryCount) Or(d QueryCount) QueryCount {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptQueryRequestMode returns new OptQueryRequestMode with value set to v.
 func NewOptQueryRequestMode(v QueryRequestMode) OptQueryRequestMode {
 	return OptQueryRequestMode{
@@ -4616,6 +4662,52 @@ func (o OptQueryRequestMode) Get() (v QueryRequestMode, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptQueryRequestMode) Or(d QueryRequestMode) QueryRequestMode {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptQueryRequestOutput returns new OptQueryRequestOutput with value set to v.
+func NewOptQueryRequestOutput(v QueryRequestOutput) OptQueryRequestOutput {
+	return OptQueryRequestOutput{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptQueryRequestOutput is optional QueryRequestOutput.
+type OptQueryRequestOutput struct {
+	Value QueryRequestOutput
+	Set   bool
+}
+
+// IsSet returns true if OptQueryRequestOutput was set.
+func (o OptQueryRequestOutput) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptQueryRequestOutput) Reset() {
+	var v QueryRequestOutput
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptQueryRequestOutput) SetTo(v QueryRequestOutput) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptQueryRequestOutput) Get() (v QueryRequestOutput, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptQueryRequestOutput) Or(d QueryRequestOutput) QueryRequestOutput {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -5395,11 +5487,122 @@ func (s PutObjectsReq) Read(p []byte) (n int, err error) {
 	return s.Data.Read(p)
 }
 
+// What a count covered. `results` and `documents` count this page; `total_results` and
+// `total_documents` count this page and every page before it, so they are the final totals once
+// `has_next` is false. When `has_next` is true the count is partial: continue with `page`. Groups
+// count this page only, and a group can appear on several pages.
+// Ref: #/components/schemas/QueryCount
+type QueryCount struct {
+	// The results counted by this page and every page before it.
+	TotalResults int `json:"total_results"`
+	// The documents counted by this page and every page before it.
+	TotalDocuments int `json:"total_documents"`
+	// The results a search with `output` `matches` would return: a match, or several matches that share
+	// lines.
+	Results int `json:"results"`
+	// The documents with at least one result.
+	Documents int `json:"documents"`
+	// With a `delimiter`, the counts of each group in key order; empty without one.
+	Groups []QueryCountGroup `json:"groups"`
+}
+
+// GetTotalResults returns the value of TotalResults.
+func (s *QueryCount) GetTotalResults() int {
+	return s.TotalResults
+}
+
+// GetTotalDocuments returns the value of TotalDocuments.
+func (s *QueryCount) GetTotalDocuments() int {
+	return s.TotalDocuments
+}
+
+// GetResults returns the value of Results.
+func (s *QueryCount) GetResults() int {
+	return s.Results
+}
+
+// GetDocuments returns the value of Documents.
+func (s *QueryCount) GetDocuments() int {
+	return s.Documents
+}
+
+// GetGroups returns the value of Groups.
+func (s *QueryCount) GetGroups() []QueryCountGroup {
+	return s.Groups
+}
+
+// SetTotalResults sets the value of TotalResults.
+func (s *QueryCount) SetTotalResults(val int) {
+	s.TotalResults = val
+}
+
+// SetTotalDocuments sets the value of TotalDocuments.
+func (s *QueryCount) SetTotalDocuments(val int) {
+	s.TotalDocuments = val
+}
+
+// SetResults sets the value of Results.
+func (s *QueryCount) SetResults(val int) {
+	s.Results = val
+}
+
+// SetDocuments sets the value of Documents.
+func (s *QueryCount) SetDocuments(val int) {
+	s.Documents = val
+}
+
+// SetGroups sets the value of Groups.
+func (s *QueryCount) SetGroups(val []QueryCountGroup) {
+	s.Groups = val
+}
+
+// The counts of the documents in one group.
+// Ref: #/components/schemas/QueryCountGroup
+type QueryCountGroup struct {
+	// The key through the first delimiter after the request's `prefix`, standing for every document under
+	// it, or the whole key of a document with no delimiter there.
+	Prefix    string `json:"prefix"`
+	Results   int    `json:"results"`
+	Documents int    `json:"documents"`
+}
+
+// GetPrefix returns the value of Prefix.
+func (s *QueryCountGroup) GetPrefix() string {
+	return s.Prefix
+}
+
+// GetResults returns the value of Results.
+func (s *QueryCountGroup) GetResults() int {
+	return s.Results
+}
+
+// GetDocuments returns the value of Documents.
+func (s *QueryCountGroup) GetDocuments() int {
+	return s.Documents
+}
+
+// SetPrefix sets the value of Prefix.
+func (s *QueryCountGroup) SetPrefix(val string) {
+	s.Prefix = val
+}
+
+// SetResults sets the value of Results.
+func (s *QueryCountGroup) SetResults(val int) {
+	s.Results = val
+}
+
+// SetDocuments sets the value of Documents.
+func (s *QueryCountGroup) SetDocuments(val int) {
+	s.Documents = val
+}
+
 // A page of search results.
 // Ref: #/components/schemas/QueryPage
 type QueryPage struct {
-	// The results on this page, sorted by key, then line, then offset.
+	// The results on this page, sorted by key, then line, then offset. With `output` `documents`, the
+	// first result of each document; with `count`, empty.
 	Results []QueryResult `json:"results"`
+	Count   OptQueryCount `json:"count"`
 	// How to request the next page.
 	Pagination Pagination `json:"pagination"`
 }
@@ -5407,6 +5610,11 @@ type QueryPage struct {
 // GetResults returns the value of Results.
 func (s *QueryPage) GetResults() []QueryResult {
 	return s.Results
+}
+
+// GetCount returns the value of Count.
+func (s *QueryPage) GetCount() OptQueryCount {
+	return s.Count
 }
 
 // GetPagination returns the value of Pagination.
@@ -5417,6 +5625,11 @@ func (s *QueryPage) GetPagination() Pagination {
 // SetResults sets the value of Results.
 func (s *QueryPage) SetResults(val []QueryResult) {
 	s.Results = val
+}
+
+// SetCount sets the value of Count.
+func (s *QueryPage) SetCount(val OptQueryCount) {
+	s.Count = val
 }
 
 // SetPagination sets the value of Pagination.
@@ -5452,6 +5665,20 @@ type QueryRequest struct {
 	LinesBefore OptInt `json:"lines_before"`
 	// How many lines after each result to return with it, from the same document.
 	LinesAfter OptInt `json:"lines_after"`
+	// What a page returns. `matches` (the default) returns every result. `documents` returns one result
+	// per matching document, its first, and is the cheapest way to find which documents match; `amount`
+	// then counts documents. `count` returns no results, only `count`: how many results and documents the
+	// page covered, grouped by `delimiter` when it is set. A count can take several pages on a large
+	// index: `total_results` and `total_documents` count every page so far, and are final once `has_next`
+	// is false.
+	Output OptQueryRequestOutput `json:"output"`
+	// Search only the documents whose keys start with this prefix, compared byte for byte. At most 1,024
+	// bytes.
+	Prefix OptString `json:"prefix"`
+	// With `output` `count`, count each matching document in the group named by its key through the first
+	// delimiter after `prefix`, or by its whole key when no delimiter follows, as `common_prefixes` fold
+	// keys in a document listing. A page then holds at most `amount` groups. Valid only with `count`.
+	Delimiter OptString `json:"delimiter"`
 }
 
 // GetPattern returns the value of Pattern.
@@ -5494,6 +5721,21 @@ func (s *QueryRequest) GetLinesAfter() OptInt {
 	return s.LinesAfter
 }
 
+// GetOutput returns the value of Output.
+func (s *QueryRequest) GetOutput() OptQueryRequestOutput {
+	return s.Output
+}
+
+// GetPrefix returns the value of Prefix.
+func (s *QueryRequest) GetPrefix() OptString {
+	return s.Prefix
+}
+
+// GetDelimiter returns the value of Delimiter.
+func (s *QueryRequest) GetDelimiter() OptString {
+	return s.Delimiter
+}
+
 // SetPattern sets the value of Pattern.
 func (s *QueryRequest) SetPattern(val string) {
 	s.Pattern = val
@@ -5534,6 +5776,21 @@ func (s *QueryRequest) SetLinesAfter(val OptInt) {
 	s.LinesAfter = val
 }
 
+// SetOutput sets the value of Output.
+func (s *QueryRequest) SetOutput(val OptQueryRequestOutput) {
+	s.Output = val
+}
+
+// SetPrefix sets the value of Prefix.
+func (s *QueryRequest) SetPrefix(val OptString) {
+	s.Prefix = val
+}
+
+// SetDelimiter sets the value of Delimiter.
+func (s *QueryRequest) SetDelimiter(val OptString) {
+	s.Delimiter = val
+}
+
 // How to read the pattern: `regex` (the default) for RE2 syntax, without backreferences or lookaround,
 // or `literal` to match its bytes exactly, with no escaping needed.
 type QueryRequestMode string
@@ -5571,6 +5828,60 @@ func (s *QueryRequestMode) UnmarshalText(data []byte) error {
 		return nil
 	case QueryRequestModeLiteral:
 		*s = QueryRequestModeLiteral
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// What a page returns. `matches` (the default) returns every result. `documents` returns one result
+// per matching document, its first, and is the cheapest way to find which documents match; `amount`
+// then counts documents. `count` returns no results, only `count`: how many results and documents the
+// page covered, grouped by `delimiter` when it is set. A count can take several pages on a large
+// index: `total_results` and `total_documents` count every page so far, and are final once `has_next`
+// is false.
+type QueryRequestOutput string
+
+const (
+	QueryRequestOutputMatches   QueryRequestOutput = "matches"
+	QueryRequestOutputDocuments QueryRequestOutput = "documents"
+	QueryRequestOutputCount     QueryRequestOutput = "count"
+)
+
+// AllValues returns all QueryRequestOutput values.
+func (QueryRequestOutput) AllValues() []QueryRequestOutput {
+	return []QueryRequestOutput{
+		QueryRequestOutputMatches,
+		QueryRequestOutputDocuments,
+		QueryRequestOutputCount,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s QueryRequestOutput) MarshalText() ([]byte, error) {
+	switch s {
+	case QueryRequestOutputMatches:
+		return []byte(s), nil
+	case QueryRequestOutputDocuments:
+		return []byte(s), nil
+	case QueryRequestOutputCount:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *QueryRequestOutput) UnmarshalText(data []byte) error {
+	switch QueryRequestOutput(data) {
+	case QueryRequestOutputMatches:
+		*s = QueryRequestOutputMatches
+		return nil
+	case QueryRequestOutputDocuments:
+		*s = QueryRequestOutputDocuments
+		return nil
+	case QueryRequestOutputCount:
+		*s = QueryRequestOutputCount
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
