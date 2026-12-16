@@ -2438,7 +2438,7 @@
     "/organizations/{organization}/indexes/{index}/query": {
       "post": {
         "summary": "Search an index",
-        "description": "Searches every searchable document in the index for a regular expression or literal text, and returns each match with the lines it covers, sorted by key, then line, then offset. A metadata filter restricts the search to matching documents, and context lines can be returned around each result. A pattern or filter that doesn't parse is rejected with 400 and code `invalid_pattern` or `invalid_filter`. Continue with `page` while `has_next` is true: a page can be empty while more results follow.",
+        "description": "Searches every searchable document in the index for a regular expression or literal text, and returns each match with the lines it covers, sorted by key, then line, then offset. A metadata filter restricts the search to matching documents, and context lines can be returned around each result. A pattern or filter that doesn't parse is rejected with 400 and code `invalid_pattern` or `invalid_filter`. Continue with `page` while `has_next` is true: a page can be empty while more results follow. Set `output` to `documents` to list only the matching documents, or to `count` to count results and documents, grouped by key with `delimiter`; narrow any search to keys under `prefix`.",
         "operationId": "queryIndex",
         "tags": [
           "Search"
@@ -5050,6 +5050,27 @@
             "maximum": 20,
             "default": 0,
             "description": "How many lines after each result to return with it, from the same document."
+          },
+          "output": {
+            "description": "What a page returns. `matches` (the default) returns every result. `documents` returns one result per matching document, its first, and is the cheapest way to find which documents match; `amount` then counts documents. `count` returns no results, only `count`: how many results and documents the page covered, grouped by `delimiter` when it is set. A count can take several pages on a large index: `total_results` and `total_documents` count every page so far, and are final once `has_next` is false.",
+            "type": "string",
+            "enum": [
+              "matches",
+              "documents",
+              "count"
+            ],
+            "default": "matches"
+          },
+          "prefix": {
+            "description": "Search only the documents whose keys start with this prefix, compared byte for byte. At most 1,024 bytes.",
+            "type": "string",
+            "maxLength": 1024
+          },
+          "delimiter": {
+            "description": "With `output` `count`, count each matching document in the group named by its key through the first delimiter after `prefix`, or by its whole key when no delimiter follows, as `common_prefixes` fold keys in a document listing. A page then holds at most `amount` groups. Valid only with `count`.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
           }
         }
       },
@@ -5199,15 +5220,81 @@
         ],
         "properties": {
           "results": {
-            "description": "The results on this page, sorted by key, then line, then offset.",
+            "description": "The results on this page, sorted by key, then line, then offset. With `output` `documents`, the first result of each document; with `count`, empty.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QueryResult"
             }
           },
+          "count": {
+            "$ref": "#/components/schemas/QueryCount"
+          },
           "pagination": {
             "description": "How to request the next page.",
             "$ref": "#/components/schemas/Pagination"
+          }
+        }
+      },
+      "QueryCount": {
+        "description": "What a count covered. `results` and `documents` count this page; `total_results` and `total_documents` count this page and every page before it, so they are the final totals once `has_next` is false. When `has_next` is true the count is partial: continue with `page`. Groups count this page only, and a group can appear on several pages.",
+        "type": "object",
+        "required": [
+          "results",
+          "documents",
+          "total_results",
+          "total_documents",
+          "groups"
+        ],
+        "properties": {
+          "total_results": {
+            "description": "The results counted by this page and every page before it.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "total_documents": {
+            "description": "The documents counted by this page and every page before it.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "results": {
+            "description": "The results a search with `output` `matches` would return: a match, or several matches that share lines.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "documents": {
+            "description": "The documents with at least one result.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "groups": {
+            "description": "With a `delimiter`, the counts of each group in key order; empty without one.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueryCountGroup"
+            }
+          }
+        }
+      },
+      "QueryCountGroup": {
+        "description": "The counts of the documents in one group.",
+        "type": "object",
+        "required": [
+          "prefix",
+          "results",
+          "documents"
+        ],
+        "properties": {
+          "prefix": {
+            "description": "The key through the first delimiter after the request's `prefix`, standing for every document under it, or the whole key of a document with no delimiter there.",
+            "type": "string"
+          },
+          "results": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "documents": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       }
