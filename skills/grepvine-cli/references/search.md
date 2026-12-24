@@ -17,6 +17,7 @@ gv search --index ORGANIZATION/INDEX PATTERN [flags]
 | `-U`, `--multiline` | Let a match span lines. |
 | `-C N`, `-B N`, `-A N` | Context lines around each result, up to 20. |
 | `--filter EXPR` | Only search documents whose metadata matches EXPR. |
+| `--record-filter EXPR` | Only match records, lines that are one JSON object, whose fields match EXPR. |
 | `--amount N` | Results fetched per request, 1 to 200. Rarely needed. |
 
 `gv search` exits with status 0 when something matched, 1 when nothing did, and 2 on an error.
@@ -81,6 +82,17 @@ type = 'table' AND stale_after < CURRENT_DATE
 - Combine with `AND`, `OR`, `NOT` and parentheses. Test for a missing field with `IS NULL` and `IS NOT NULL`.
 - Literals: strings in single quotes, integers, numbers, `true` and `false`, and timestamps. `CURRENT_DATE - INTERVAL '3 days'` is a timestamp.
 - A document whose field is missing or of another type never matches a comparison on it, and `NOT` does not change that.
+
+## JSON records
+
+```sh
+gv search ORGANIZATION/INDEX --record-filter "level = 'error' AND status >= 500" --json --max-results 50
+gv search ORGANIZATION/INDEX 'timeout' --record-filter 'user.email IS NOT NULL' --json --max-results 50
+```
+
+- A record is a line that holds one JSON object. Records are searched only in documents stored while the index's `records` was `auto` or `on`: check `records` in `gv index info ORGANIZATION/INDEX --json`. When it is `off`, search the text with a pattern instead.
+- `--record-filter` uses the filter language above over the record's fields: `user.email` is a path into the object, a field of an array matches when any element does, and a name that is not a plain word goes in double quotes, as in `"@timestamp"`.
+- The pattern can be left out to take every record. `-U` cannot be used with records.
 
 ## Finding things efficiently
 

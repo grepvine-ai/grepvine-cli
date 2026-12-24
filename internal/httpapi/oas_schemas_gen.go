@@ -10,6 +10,7 @@ import (
 	"uuid"
 
 	"github.com/go-faster/errors"
+	"github.com/go-faster/jx"
 	ht "github.com/ogen-go/ogen/http"
 )
 
@@ -1354,6 +1355,9 @@ type CreateIndexRequest struct {
 	Description OptIndexDescription `json:"description"`
 	// Key/value labels for the index, at most 64. Optional.
 	Tags OptIndexTags `json:"tags"`
+	// Whether the lines of a document stored in this index are read as records, unless the write says
+	// otherwise. Optional; `off` when left out.
+	Records OptRecords `json:"records"`
 }
 
 // GetName returns the value of Name.
@@ -1371,6 +1375,11 @@ func (s *CreateIndexRequest) GetTags() OptIndexTags {
 	return s.Tags
 }
 
+// GetRecords returns the value of Records.
+func (s *CreateIndexRequest) GetRecords() OptRecords {
+	return s.Records
+}
+
 // SetName sets the value of Name.
 func (s *CreateIndexRequest) SetName(val IndexName) {
 	s.Name = val
@@ -1384,6 +1393,11 @@ func (s *CreateIndexRequest) SetDescription(val OptIndexDescription) {
 // SetTags sets the value of Tags.
 func (s *CreateIndexRequest) SetTags(val OptIndexTags) {
 	s.Tags = val
+}
+
+// SetRecords sets the value of Records.
+func (s *CreateIndexRequest) SetRecords(val OptRecords) {
+	s.Records = val
 }
 
 // A new organization.
@@ -2454,6 +2468,9 @@ type Index struct {
 	Description IndexDescription `json:"description"`
 	// Key/value labels on the index. Empty when none was set.
 	Tags IndexTags `json:"tags"`
+	// Whether the lines of a document stored in this index are read as records, unless the write says
+	// otherwise.
+	Records Records `json:"records"`
 	// Where the index is in its life. Only a `ready` index answers searches.
 	State IndexState `json:"state"`
 	// The number of documents in the index.
@@ -2500,6 +2517,11 @@ func (s *Index) GetDescription() IndexDescription {
 // GetTags returns the value of Tags.
 func (s *Index) GetTags() IndexTags {
 	return s.Tags
+}
+
+// GetRecords returns the value of Records.
+func (s *Index) GetRecords() Records {
+	return s.Records
 }
 
 // GetState returns the value of State.
@@ -2565,6 +2587,11 @@ func (s *Index) SetDescription(val IndexDescription) {
 // SetTags sets the value of Tags.
 func (s *Index) SetTags(val IndexTags) {
 	s.Tags = val
+}
+
+// SetRecords sets the value of Records.
+func (s *Index) SetRecords(val Records) {
+	s.Records = val
 }
 
 // SetState sets the value of State.
@@ -2723,6 +2750,9 @@ type IndexSummary struct {
 	Description IndexDescription `json:"description"`
 	// Key/value labels on the index. Empty when none was set.
 	Tags IndexTags `json:"tags"`
+	// Whether the lines of a document stored in this index are read as records, unless the write says
+	// otherwise.
+	Records Records `json:"records"`
 	// Where the index is in its life. Only a `ready` index answers searches.
 	State IndexState `json:"state"`
 	// The number of documents in the index.
@@ -2764,6 +2794,11 @@ func (s *IndexSummary) GetDescription() IndexDescription {
 // GetTags returns the value of Tags.
 func (s *IndexSummary) GetTags() IndexTags {
 	return s.Tags
+}
+
+// GetRecords returns the value of Records.
+func (s *IndexSummary) GetRecords() Records {
+	return s.Records
 }
 
 // GetState returns the value of State.
@@ -2819,6 +2854,11 @@ func (s *IndexSummary) SetDescription(val IndexDescription) {
 // SetTags sets the value of Tags.
 func (s *IndexSummary) SetTags(val IndexTags) {
 	s.Tags = val
+}
+
+// SetRecords sets the value of Records.
+func (s *IndexSummary) SetRecords(val Records) {
+	s.Records = val
 }
 
 // SetState sets the value of State.
@@ -4714,6 +4754,52 @@ func (o OptQueryRequestOutput) Or(d QueryRequestOutput) QueryRequestOutput {
 	return d
 }
 
+// NewOptRecords returns new OptRecords with value set to v.
+func NewOptRecords(v Records) OptRecords {
+	return OptRecords{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptRecords is optional Records.
+type OptRecords struct {
+	Value Records
+	Set   bool
+}
+
+// IsSet returns true if OptRecords was set.
+func (o OptRecords) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptRecords) Reset() {
+	var v Records
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptRecords) SetTo(v Records) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptRecords) Get() (v Records, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptRecords) Or(d Records) Records {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptRole returns new OptRole with value set to v.
 func NewOptRole(v Role) OptRole {
 	return OptRole{
@@ -4800,6 +4886,144 @@ func (o OptSearchFrom) Get() (v SearchFrom, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptSearchFrom) Or(d SearchFrom) SearchFrom {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSelect returns new OptSelect with value set to v.
+func NewOptSelect(v Select) OptSelect {
+	return OptSelect{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSelect is optional Select.
+type OptSelect struct {
+	Value Select
+	Set   bool
+}
+
+// IsSet returns true if OptSelect was set.
+func (o OptSelect) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSelect) Reset() {
+	var v Select
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSelect) SetTo(v Select) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSelect) Get() (v Select, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSelect) Or(d Select) Select {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSelected returns new OptSelected with value set to v.
+func NewOptSelected(v Selected) OptSelected {
+	return OptSelected{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSelected is optional Selected.
+type OptSelected struct {
+	Value Selected
+	Set   bool
+}
+
+// IsSet returns true if OptSelected was set.
+func (o OptSelected) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSelected) Reset() {
+	var v Selected
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSelected) SetTo(v Selected) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSelected) Get() (v Selected, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSelected) Or(d Selected) Selected {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSelectedRecord returns new OptSelectedRecord with value set to v.
+func NewOptSelectedRecord(v SelectedRecord) OptSelectedRecord {
+	return OptSelectedRecord{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSelectedRecord is optional SelectedRecord.
+type OptSelectedRecord struct {
+	Value SelectedRecord
+	Set   bool
+}
+
+// IsSet returns true if OptSelectedRecord was set.
+func (o OptSelectedRecord) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSelectedRecord) Reset() {
+	var v SelectedRecord
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSelectedRecord) SetTo(v SelectedRecord) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSelectedRecord) Get() (v SelectedRecord, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSelectedRecord) Or(d SelectedRecord) SelectedRecord {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -5429,6 +5653,8 @@ type PutDocumentFormMultipart struct {
 	// stored without being searchable.
 	Content    ht.MultipartFile `json:"content"`
 	SearchFrom OptSearchFrom    `json:"search_from"`
+	// Whether this document's lines are read as records. Optional; the index's `records` when left out.
+	Records OptRecords `json:"records"`
 }
 
 // GetKey returns the value of Key.
@@ -5451,6 +5677,11 @@ func (s *PutDocumentFormMultipart) GetSearchFrom() OptSearchFrom {
 	return s.SearchFrom
 }
 
+// GetRecords returns the value of Records.
+func (s *PutDocumentFormMultipart) GetRecords() OptRecords {
+	return s.Records
+}
+
 // SetKey sets the value of Key.
 func (s *PutDocumentFormMultipart) SetKey(val string) {
 	s.Key = val
@@ -5469,6 +5700,11 @@ func (s *PutDocumentFormMultipart) SetContent(val ht.MultipartFile) {
 // SetSearchFrom sets the value of SearchFrom.
 func (s *PutDocumentFormMultipart) SetSearchFrom(val OptSearchFrom) {
 	s.SearchFrom = val
+}
+
+// SetRecords sets the value of Records.
+func (s *PutDocumentFormMultipart) SetRecords(val OptRecords) {
+	s.Records = val
 }
 
 // One PutObjectRecord JSON value per line; at most 2,048 records and 16 MiB of combined object
@@ -5661,6 +5897,16 @@ type QueryRequest struct {
 	// `path STARTSWITH 'src/' AND size < 1048576`. At most 8,192 characters. Omit it to search every
 	// document.
 	Filter OptString `json:"filter"`
+	// Match only lines that are records and whose fields match this expression, such as
+	// `level = 'error' AND status >= 500`. A record is a line that holds one JSON object, as each line of
+	// a JSONL document does; its fields are the object's values by path, such as `user.email`, and a field
+	// of an array matches when any element does. The expression uses the syntax of `filter`, with a field
+	// name in double quotes when it is not a plain name, as in `"@timestamp"`. `filter` chooses the
+	// documents to search and `record_filter` the lines within them. A document stored with `records`
+	// `off`, the default of an index, has no records. An empty expression is the same as none. At most
+	// 8,192 bytes. It cannot be combined with `multiline`.
+	RecordFilter OptString `json:"record_filter"`
+	Select       OptSelect `json:"select"`
 	// How many lines before each result to return with it, from the same document.
 	LinesBefore OptInt `json:"lines_before"`
 	// How many lines after each result to return with it, from the same document.
@@ -5709,6 +5955,16 @@ func (s *QueryRequest) GetMultiline() OptBool {
 // GetFilter returns the value of Filter.
 func (s *QueryRequest) GetFilter() OptString {
 	return s.Filter
+}
+
+// GetRecordFilter returns the value of RecordFilter.
+func (s *QueryRequest) GetRecordFilter() OptString {
+	return s.RecordFilter
+}
+
+// GetSelect returns the value of Select.
+func (s *QueryRequest) GetSelect() OptSelect {
+	return s.Select
 }
 
 // GetLinesBefore returns the value of LinesBefore.
@@ -5764,6 +6020,16 @@ func (s *QueryRequest) SetMultiline(val OptBool) {
 // SetFilter sets the value of Filter.
 func (s *QueryRequest) SetFilter(val OptString) {
 	s.Filter = val
+}
+
+// SetRecordFilter sets the value of RecordFilter.
+func (s *QueryRequest) SetRecordFilter(val OptString) {
+	s.RecordFilter = val
+}
+
+// SetSelect sets the value of Select.
+func (s *QueryRequest) SetSelect(val OptSelect) {
+	s.Select = val
 }
 
 // SetLinesBefore sets the value of LinesBefore.
@@ -5926,6 +6192,7 @@ type QueryResult struct {
 	// The requested lines after the result, in document order, starting at the line just below its last
 	// line. Fewer are returned at the end of the document, and the field is omitted when there are none.
 	LinesAfter []ContextLine `json:"lines_after"`
+	Selected   OptSelected   `json:"selected"`
 }
 
 // GetKey returns the value of Key.
@@ -5998,6 +6265,11 @@ func (s *QueryResult) GetLinesAfter() []ContextLine {
 	return s.LinesAfter
 }
 
+// GetSelected returns the value of Selected.
+func (s *QueryResult) GetSelected() OptSelected {
+	return s.Selected
+}
+
 // SetKey sets the value of Key.
 func (s *QueryResult) SetKey(val string) {
 	s.Key = val
@@ -6066,6 +6338,70 @@ func (s *QueryResult) SetLinesBefore(val []ContextLine) {
 // SetLinesAfter sets the value of LinesAfter.
 func (s *QueryResult) SetLinesAfter(val []ContextLine) {
 	s.LinesAfter = val
+}
+
+// SetSelected sets the value of Selected.
+func (s *QueryResult) SetSelected(val OptSelected) {
+	s.Selected = val
+}
+
+// Whether a document's lines are read as records, which a search can select by their fields with
+// `record_filter`. A record is a line that is one JSON object, with no number beyond the range of a
+// 64-bit float. `auto` reads the records of a document named `.jsonl` or `.ndjson`, or of one where at
+// least half of the first 200 non-blank lines that end within 64 KiB of where its search starts are
+// records, and no line of any other document, so prose or code that quotes a JSON line is not read.
+// `on` reads every line that is a record, whatever the rest of the document holds. `off` reads none: a
+// search with `record_filter` never returns a line of the document, and storing it does not pay for
+// reading its fields. Either way the document is stored unchanged and a text search reads every line.
+// It is applied when the document is stored; changing an index's `records` does not change the
+// documents already in it.
+// Ref: #/components/schemas/Records
+type Records string
+
+const (
+	RecordsAuto Records = "auto"
+	RecordsOn   Records = "on"
+	RecordsOff  Records = "off"
+)
+
+// AllValues returns all Records values.
+func (Records) AllValues() []Records {
+	return []Records{
+		RecordsAuto,
+		RecordsOn,
+		RecordsOff,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s Records) MarshalText() ([]byte, error) {
+	switch s {
+	case RecordsAuto:
+		return []byte(s), nil
+	case RecordsOn:
+		return []byte(s), nil
+	case RecordsOff:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *Records) UnmarshalText(data []byte) error {
+	switch Records(data) {
+	case RecordsAuto:
+		*s = RecordsAuto
+		return nil
+	case RecordsOn:
+		*s = RecordsOn
+		return nil
+	case RecordsOff:
+		*s = RecordsOff
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // A new local account.
@@ -6244,6 +6580,90 @@ func (s *SearchFrom) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+// Which parts of each result to return. Without it a result has its text. With it a result has only
+// the parts named here, besides its key, revision, position, matches and context lines, which are
+// always returned. It never changes which results a search finds, so `count` is the same with it.
+// Ref: #/components/schemas/Select
+type Select struct {
+	// Whether to return the text of the lines the result covers, in `text`. When false `text` is empty.
+	Text OptBool `json:"text"`
+	// The fields to return, in `selected.record`, of a result that is one line holding one JSON object,
+	// such as `["ts", "http.status"]`. A field is named by its path, as in `record_filter` but always
+	// without quotes: `user.email`, `@timestamp`. It works whatever the `records` setting of the document.
+	// A result that is not such a line, or has none of the fields, is still returned; use `record_filter`
+	// to find only records.
+	Record []string `json:"record"`
+}
+
+// GetText returns the value of Text.
+func (s *Select) GetText() OptBool {
+	return s.Text
+}
+
+// GetRecord returns the value of Record.
+func (s *Select) GetRecord() []string {
+	return s.Record
+}
+
+// SetText sets the value of Text.
+func (s *Select) SetText(val OptBool) {
+	s.Text = val
+}
+
+// SetRecord sets the value of Record.
+func (s *Select) SetRecord(val []string) {
+	s.Record = val
+}
+
+// The parts of a result that the query's `select` named, by where they come from. Present only when
+// the query has a `select`.
+// Ref: #/components/schemas/Selected
+type Selected struct {
+	// The fields named in `select.record`, by path. Present only when the query names any. A value is the
+	// line's own, whole when it is an object or an array, and null when it is null; a field the line does
+	// not have is left out. A path that leads through an array, such as `items.sku` where `items` is an
+	// array of objects, gives an array of the values found.
+	Record OptSelectedRecord `json:"record"`
+	// Whether fields the line has were left out of `record`, because their values did not fit in 64 KiB in
+	// all. They are taken in the order of `select.record`. Present only with `record`.
+	RecordTruncated OptBool `json:"record_truncated"`
+}
+
+// GetRecord returns the value of Record.
+func (s *Selected) GetRecord() OptSelectedRecord {
+	return s.Record
+}
+
+// GetRecordTruncated returns the value of RecordTruncated.
+func (s *Selected) GetRecordTruncated() OptBool {
+	return s.RecordTruncated
+}
+
+// SetRecord sets the value of Record.
+func (s *Selected) SetRecord(val OptSelectedRecord) {
+	s.Record = val
+}
+
+// SetRecordTruncated sets the value of RecordTruncated.
+func (s *Selected) SetRecordTruncated(val OptBool) {
+	s.RecordTruncated = val
+}
+
+// The fields named in `select.record`, by path. Present only when the query names any. A value is the
+// line's own, whole when it is an object or an array, and null when it is null; a field the line does
+// not have is left out. A path that leads through an array, such as `items.sku` where `items` is an
+// array of objects, gives an array of the values found.
+type SelectedRecord map[string]jx.Raw
+
+func (s *SelectedRecord) init() SelectedRecord {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
 }
 
 // How accounts are created. `open` lets anyone register; `invite` registers only with an invitation.
@@ -6771,6 +7191,9 @@ type UpdateIndexRequest struct {
 	Description OptIndexDescription `json:"description"`
 	// Tags to set, by key, and tags to remove, given as null. Other tags are unchanged.
 	Tags OptIndexTagChanges `json:"tags"`
+	// Whether the lines of a document stored from now on are read as records, unless the write says
+	// otherwise. Documents already stored keep what they were stored with.
+	Records OptRecords `json:"records"`
 }
 
 // GetDescription returns the value of Description.
@@ -6783,6 +7206,11 @@ func (s *UpdateIndexRequest) GetTags() OptIndexTagChanges {
 	return s.Tags
 }
 
+// GetRecords returns the value of Records.
+func (s *UpdateIndexRequest) GetRecords() OptRecords {
+	return s.Records
+}
+
 // SetDescription sets the value of Description.
 func (s *UpdateIndexRequest) SetDescription(val OptIndexDescription) {
 	s.Description = val
@@ -6791,6 +7219,11 @@ func (s *UpdateIndexRequest) SetDescription(val OptIndexDescription) {
 // SetTags sets the value of Tags.
 func (s *UpdateIndexRequest) SetTags(val OptIndexTagChanges) {
 	s.Tags = val
+}
+
+// SetRecords sets the value of Records.
+func (s *UpdateIndexRequest) SetRecords(val OptRecords) {
+	s.Records = val
 }
 
 // The member's new role.

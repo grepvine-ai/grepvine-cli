@@ -369,10 +369,14 @@ type Invoker interface {
 	// returns each match with the lines it covers, sorted by key, then line, then offset. A metadata
 	// filter restricts the search to matching documents, and context lines can be returned around each
 	// result. A pattern or filter that doesn't parse is rejected with 400 and code `invalid_pattern` or
-	// `invalid_filter`. Continue with `page` while `has_next` is true: a page can be empty while more
-	// results follow. Set `output` to `documents` to list only the matching documents, or to `count` to
-	// count results and documents, grouped by key with `delimiter`; narrow any search to keys under
-	// `prefix`.
+	// `invalid_filter`. With `record_filter` the search is over records, the lines that hold one JSON
+	// object each, and selects them by their fields; one that doesn't parse is rejected with 400 and code
+	// `invalid_record_filter`, and one with `multiline` with `invalid_query`. `select` says which parts of
+	// each result to return, with any kind of search and without changing which results there are; one
+	// that isn't valid is rejected with 400 and code `invalid_select`. Continue with `page` while
+	// `has_next` is true: a page can be empty while more results follow. Set `output` to `documents` to
+	// list only the matching documents, or to `count` to count results and documents, grouped by key with
+	// `delimiter`; narrow any search to keys under `prefix`.
 	//
 	// POST /organizations/{organization}/indexes/{index}/query
 	QueryIndex(ctx context.Context, request *QueryRequest, params QueryIndexParams) (*QueryPage, error)
@@ -455,8 +459,8 @@ type Invoker interface {
 	UpdateAgent(ctx context.Context, request *UpdateAgentRequest, params UpdateAgentParams) (UpdateAgentRes, error)
 	// UpdateIndex invokes updateIndex operation.
 	//
-	// Changes the index's description or tags. A field absent from the request is left as it is. The name
-	// is immutable.
+	// Changes the index's description, tags or `records`. A field absent from the request is left as it
+	// is. The name is immutable.
 	//
 	// PATCH /organizations/{organization}/indexes/{index}
 	UpdateIndex(ctx context.Context, request *UpdateIndexRequest, params UpdateIndexParams) (UpdateIndexRes, error)
@@ -7348,10 +7352,14 @@ func (c *Client) sendPutObjects(ctx context.Context, request PutObjectsReq, para
 // returns each match with the lines it covers, sorted by key, then line, then offset. A metadata
 // filter restricts the search to matching documents, and context lines can be returned around each
 // result. A pattern or filter that doesn't parse is rejected with 400 and code `invalid_pattern` or
-// `invalid_filter`. Continue with `page` while `has_next` is true: a page can be empty while more
-// results follow. Set `output` to `documents` to list only the matching documents, or to `count` to
-// count results and documents, grouped by key with `delimiter`; narrow any search to keys under
-// `prefix`.
+// `invalid_filter`. With `record_filter` the search is over records, the lines that hold one JSON
+// object each, and selects them by their fields; one that doesn't parse is rejected with 400 and code
+// `invalid_record_filter`, and one with `multiline` with `invalid_query`. `select` says which parts of
+// each result to return, with any kind of search and without changing which results there are; one
+// that isn't valid is rejected with 400 and code `invalid_select`. Continue with `page` while
+// `has_next` is true: a page can be empty while more results follow. Set `output` to `documents` to
+// list only the matching documents, or to `count` to count results and documents, grouped by key with
+// `delimiter`; narrow any search to keys under `prefix`.
 //
 // POST /organizations/{organization}/indexes/{index}/query
 func (c *Client) QueryIndex(ctx context.Context, request *QueryRequest, params QueryIndexParams) (*QueryPage, error) {
@@ -9033,8 +9041,8 @@ func (c *Client) sendUpdateAgent(ctx context.Context, request *UpdateAgentReques
 
 // UpdateIndex invokes updateIndex operation.
 //
-// Changes the index's description or tags. A field absent from the request is left as it is. The name
-// is immutable.
+// Changes the index's description, tags or `records`. A field absent from the request is left as it
+// is. The name is immutable.
 //
 // PATCH /organizations/{organization}/indexes/{index}
 func (c *Client) UpdateIndex(ctx context.Context, request *UpdateIndexRequest, params UpdateIndexParams) (UpdateIndexRes, error) {

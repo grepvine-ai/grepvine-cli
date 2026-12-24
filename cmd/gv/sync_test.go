@@ -30,7 +30,7 @@ func newSyncStack() *fakeService {
 	return &fakeService{
 		objects: map[string]string{}, revisions: map[string]string{}, metadata: map[string]httpapi.TaggedMetadata{},
 		indexes: map[string]*httpapi.Index{"docs": {
-			ID: uuid.New(), Organization: "acme", Name: "docs", CanonicalID: "canonical", Tags: httpapi.IndexTags{},
+			ID: uuid.New(), Organization: "acme", Name: "docs", CanonicalID: "canonical", Tags: httpapi.IndexTags{}, Records: httpapi.RecordsOff,
 			State: httpapi.IndexStateReady, CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 		}},
 	}

@@ -40,6 +40,7 @@ gv search ORGANIZATION/INDEX 'TODO' --filter "path STARTSWITH 'src/'" -C 2 --jso
 - The pattern is a regular expression in RE2 syntax: no lookarounds and no backreferences. Pass `-F` to search for a literal string; it is faster and needs no escaping.
 - `-i` ignores case. `-w` matches whole words and requires `-F`. `-U` lets a match span lines. `-C`, `-B` and `-A` add up to 20 lines of context.
 - `--filter` selects documents by metadata. Files uploaded with `gv` carry `path`, `size` and `mtime`, and with `--frontmatter`, the fields of a Markdown file's YAML frontmatter.
+- For JSONL content, `--record-filter "status >= 500"` selects lines by their JSON fields, and the pattern can be left out. It finds only documents stored while the index's `records` was `auto` or `on`; `gv index info` shows it. See [references/search.md](references/search.md).
 - Exit status 1 with no output means nothing matched. That is a result, not an error.
 - Put a pattern that starts with `-` after `--`: `gv search ORGANIZATION/INDEX --json -- '-v'`.
 

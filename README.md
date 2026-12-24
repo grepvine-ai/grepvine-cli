@@ -79,6 +79,17 @@ echo '{"team": "search", "due": {"type": "timestamp", "value": "2026-03-04T05:06
 gv put example/docs a.md a.md --metadata-file team.json --metadata pages:integer=3
 ```
 
+In a JSONL document, each line that is one JSON object is a record, and a search can select records by their fields. Turn it on for an index with `--records auto`, which reads documents named `.jsonl` or `.ndjson` and those that open with mostly JSON lines, or `--records on`, which reads every document. It applies to documents stored afterwards:
+
+```sh
+gv index update example/logs --records auto
+gv upload app.jsonl --index example/logs
+gv search example/logs --record-filter "level = 'error' AND status >= 500"
+gv search example/logs timeout --record-filter 'status >= 500'
+```
+
+`--record-filter` has the syntax of `--filter`: `--filter` chooses documents, `--record-filter` the lines within them. The pattern can be left out.
+
 Search, list, download and delete documents. `delete` takes one or more keys:
 
 ```sh

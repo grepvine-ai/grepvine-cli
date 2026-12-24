@@ -3225,12 +3225,19 @@ func (s *CreateIndexRequest) encodeFields(e *jx.Encoder) {
 			s.Tags.Encode(e)
 		}
 	}
+	{
+		if s.Records.Set {
+			e.FieldStart("records")
+			s.Records.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfCreateIndexRequest = [3]string{
+var jsonFieldsNameOfCreateIndexRequest = [4]string{
 	0: "name",
 	1: "description",
 	2: "tags",
+	3: "records",
 }
 
 // Decode decodes CreateIndexRequest from json.
@@ -3271,6 +3278,16 @@ func (s *CreateIndexRequest) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tags\"")
+			}
+		case "records":
+			if err := func() error {
+				s.Records.Reset()
+				if err := s.Records.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"records\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)
@@ -5362,6 +5379,10 @@ func (s *Index) encodeFields(e *jx.Encoder) {
 		s.Tags.Encode(e)
 	}
 	{
+		e.FieldStart("records")
+		s.Records.Encode(e)
+	}
+	{
 		e.FieldStart("state")
 		s.State.Encode(e)
 	}
@@ -5399,20 +5420,21 @@ func (s *Index) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfIndex = [13]string{
+var jsonFieldsNameOfIndex = [14]string{
 	0:  "id",
 	1:  "organization",
 	2:  "name",
 	3:  "canonical_id",
 	4:  "description",
 	5:  "tags",
-	6:  "state",
-	7:  "document_count",
-	8:  "content_bytes",
-	9:  "created_at",
-	10: "last_updated_at",
-	11: "permissions",
-	12: "optimization_progress_percent",
+	6:  "records",
+	7:  "state",
+	8:  "document_count",
+	9:  "content_bytes",
+	10: "created_at",
+	11: "last_updated_at",
+	12: "permissions",
+	13: "optimization_progress_percent",
 }
 
 // Decode decodes Index from json.
@@ -5488,8 +5510,18 @@ func (s *Index) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tags\"")
 			}
-		case "state":
+		case "records":
 			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				if err := s.Records.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"records\"")
+			}
+		case "state":
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.State.Decode(d); err != nil {
 					return err
@@ -5499,7 +5531,7 @@ func (s *Index) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"state\"")
 			}
 		case "document_count":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := d.Int()
 				s.DocumentCount = int(v)
@@ -5511,7 +5543,7 @@ func (s *Index) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"document_count\"")
 			}
 		case "content_bytes":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := d.Int()
 				s.ContentBytes = int(v)
@@ -5523,7 +5555,7 @@ func (s *Index) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"content_bytes\"")
 			}
 		case "created_at":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -5545,7 +5577,7 @@ func (s *Index) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"last_updated_at\"")
 			}
 		case "permissions":
-			requiredBitSet[1] |= 1 << 3
+			requiredBitSet[1] |= 1 << 4
 			if err := func() error {
 				s.Permissions = make([]Permission, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -5583,7 +5615,7 @@ func (s *Index) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00001011,
+		0b00010111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -5965,6 +5997,10 @@ func (s *IndexSummary) encodeFields(e *jx.Encoder) {
 		s.Tags.Encode(e)
 	}
 	{
+		e.FieldStart("records")
+		s.Records.Encode(e)
+	}
+	{
 		e.FieldStart("state")
 		s.State.Encode(e)
 	}
@@ -5988,18 +6024,19 @@ func (s *IndexSummary) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfIndexSummary = [11]string{
+var jsonFieldsNameOfIndexSummary = [12]string{
 	0:  "id",
 	1:  "organization",
 	2:  "name",
 	3:  "canonical_id",
 	4:  "description",
 	5:  "tags",
-	6:  "state",
-	7:  "document_count",
-	8:  "content_bytes",
-	9:  "created_at",
-	10: "last_updated_at",
+	6:  "records",
+	7:  "state",
+	8:  "document_count",
+	9:  "content_bytes",
+	10: "created_at",
+	11: "last_updated_at",
 }
 
 // Decode decodes IndexSummary from json.
@@ -6075,8 +6112,18 @@ func (s *IndexSummary) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tags\"")
 			}
-		case "state":
+		case "records":
 			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				if err := s.Records.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"records\"")
+			}
+		case "state":
+			requiredBitSet[0] |= 1 << 7
 			if err := func() error {
 				if err := s.State.Decode(d); err != nil {
 					return err
@@ -6086,7 +6133,7 @@ func (s *IndexSummary) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"state\"")
 			}
 		case "document_count":
-			requiredBitSet[0] |= 1 << 7
+			requiredBitSet[1] |= 1 << 0
 			if err := func() error {
 				v, err := d.Int()
 				s.DocumentCount = int(v)
@@ -6098,7 +6145,7 @@ func (s *IndexSummary) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"document_count\"")
 			}
 		case "content_bytes":
-			requiredBitSet[1] |= 1 << 0
+			requiredBitSet[1] |= 1 << 1
 			if err := func() error {
 				v, err := d.Int()
 				s.ContentBytes = int(v)
@@ -6110,7 +6157,7 @@ func (s *IndexSummary) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"content_bytes\"")
 			}
 		case "created_at":
-			requiredBitSet[1] |= 1 << 1
+			requiredBitSet[1] |= 1 << 2
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -6142,7 +6189,7 @@ func (s *IndexSummary) Decode(d *jx.Decoder) error {
 	var failures []validate.FieldError
 	for i, mask := range [2]uint8{
 		0b11111111,
-		0b00000011,
+		0b00000111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -8991,6 +9038,39 @@ func (s *OptQueryRequestOutput) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes Records as json.
+func (o OptRecords) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes Records from json.
+func (o *OptRecords) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptRecords to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptRecords) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptRecords) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes Role as json.
 func (o OptRole) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -9020,6 +9100,106 @@ func (s OptRole) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptRole) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes Select as json.
+func (o OptSelect) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes Select from json.
+func (o *OptSelect) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptSelect to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptSelect) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptSelect) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes Selected as json.
+func (o OptSelected) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes Selected from json.
+func (o *OptSelected) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptSelected to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptSelected) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptSelected) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes SelectedRecord as json.
+func (o OptSelectedRecord) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes SelectedRecord from json.
+func (o *OptSelectedRecord) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptSelectedRecord to nil")
+	}
+	o.Set = true
+	o.Value = make(SelectedRecord)
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptSelectedRecord) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptSelectedRecord) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -10598,6 +10778,18 @@ func (s *QueryRequest) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.RecordFilter.Set {
+			e.FieldStart("record_filter")
+			s.RecordFilter.Encode(e)
+		}
+	}
+	{
+		if s.Select.Set {
+			e.FieldStart("select")
+			s.Select.Encode(e)
+		}
+	}
+	{
 		if s.LinesBefore.Set {
 			e.FieldStart("lines_before")
 			s.LinesBefore.Encode(e)
@@ -10629,18 +10821,20 @@ func (s *QueryRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfQueryRequest = [11]string{
+var jsonFieldsNameOfQueryRequest = [13]string{
 	0:  "pattern",
 	1:  "mode",
 	2:  "case_sensitive",
 	3:  "whole_word",
 	4:  "multiline",
 	5:  "filter",
-	6:  "lines_before",
-	7:  "lines_after",
-	8:  "output",
-	9:  "prefix",
-	10: "delimiter",
+	6:  "record_filter",
+	7:  "select",
+	8:  "lines_before",
+	9:  "lines_after",
+	10: "output",
+	11: "prefix",
+	12: "delimiter",
 }
 
 // Decode decodes QueryRequest from json.
@@ -10714,6 +10908,26 @@ func (s *QueryRequest) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"filter\"")
+			}
+		case "record_filter":
+			if err := func() error {
+				s.RecordFilter.Reset()
+				if err := s.RecordFilter.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"record_filter\"")
+			}
+		case "select":
+			if err := func() error {
+				s.Select.Reset()
+				if err := s.Select.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"select\"")
 			}
 		case "lines_before":
 			if err := func() error {
@@ -10985,9 +11199,15 @@ func (s *QueryResult) encodeFields(e *jx.Encoder) {
 			e.ArrEnd()
 		}
 	}
+	{
+		if s.Selected.Set {
+			e.FieldStart("selected")
+			s.Selected.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfQueryResult = [14]string{
+var jsonFieldsNameOfQueryResult = [15]string{
 	0:  "key",
 	1:  "revision",
 	2:  "line_number",
@@ -11002,6 +11222,7 @@ var jsonFieldsNameOfQueryResult = [14]string{
 	11: "matches_truncated",
 	12: "lines_before",
 	13: "lines_after",
+	14: "selected",
 }
 
 // Decode decodes QueryResult from json.
@@ -11197,6 +11418,16 @@ func (s *QueryResult) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"lines_after\"")
 			}
+		case "selected":
+			if err := func() error {
+				s.Selected.Reset()
+				if err := s.Selected.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"selected\"")
+			}
 		default:
 			return d.Skip()
 		}
@@ -11250,6 +11481,48 @@ func (s *QueryResult) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *QueryResult) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes Records as json.
+func (s Records) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes Records from json.
+func (s *Records) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode Records to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch Records(v) {
+	case RecordsAuto:
+		*s = RecordsAuto
+	case RecordsOn:
+		*s = RecordsOn
+	case RecordsOff:
+		*s = RecordsOff
+	default:
+		*s = Records(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s Records) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *Records) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -11439,6 +11712,238 @@ func (s Role) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *Role) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *Select) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *Select) encodeFields(e *jx.Encoder) {
+	{
+		if s.Text.Set {
+			e.FieldStart("text")
+			s.Text.Encode(e)
+		}
+	}
+	{
+		if s.Record != nil {
+			e.FieldStart("record")
+			e.ArrStart()
+			for _, elem := range s.Record {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfSelect = [2]string{
+	0: "text",
+	1: "record",
+}
+
+// Decode decodes Select from json.
+func (s *Select) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode Select to nil")
+	}
+	s.setDefaults()
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "text":
+			if err := func() error {
+				s.Text.Reset()
+				if err := s.Text.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"text\"")
+			}
+		case "record":
+			if err := func() error {
+				s.Record = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.Record = append(s.Record, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"record\"")
+			}
+		default:
+			return errors.Errorf("unexpected field %q", k)
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode Select")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *Select) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *Select) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *Selected) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *Selected) encodeFields(e *jx.Encoder) {
+	{
+		if s.Record.Set {
+			e.FieldStart("record")
+			s.Record.Encode(e)
+		}
+	}
+	{
+		if s.RecordTruncated.Set {
+			e.FieldStart("record_truncated")
+			s.RecordTruncated.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfSelected = [2]string{
+	0: "record",
+	1: "record_truncated",
+}
+
+// Decode decodes Selected from json.
+func (s *Selected) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode Selected to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "record":
+			if err := func() error {
+				s.Record.Reset()
+				if err := s.Record.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"record\"")
+			}
+		case "record_truncated":
+			if err := func() error {
+				s.RecordTruncated.Reset()
+				if err := s.RecordTruncated.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"record_truncated\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode Selected")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *Selected) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *Selected) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s SelectedRecord) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields implements json.Marshaler.
+func (s SelectedRecord) encodeFields(e *jx.Encoder) {
+	for k, elem := range s {
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
+}
+
+// Decode decodes SelectedRecord from json.
+func (s *SelectedRecord) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode SelectedRecord to nil")
+	}
+	m := s.init()
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		var elem jx.Raw
+		if err := func() error {
+			v, err := d.RawAppend(nil)
+			elem = jx.Raw(v)
+			if err != nil {
+				return err
+			}
+			return nil
+		}(); err != nil {
+			return errors.Wrapf(err, "decode field %q", k)
+		}
+		m[string(k)] = elem
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode SelectedRecord")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s SelectedRecord) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *SelectedRecord) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -12631,11 +13136,18 @@ func (s *UpdateIndexRequest) encodeFields(e *jx.Encoder) {
 			s.Tags.Encode(e)
 		}
 	}
+	{
+		if s.Records.Set {
+			e.FieldStart("records")
+			s.Records.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfUpdateIndexRequest = [2]string{
+var jsonFieldsNameOfUpdateIndexRequest = [3]string{
 	0: "description",
 	1: "tags",
+	2: "records",
 }
 
 // Decode decodes UpdateIndexRequest from json.
@@ -12665,6 +13177,16 @@ func (s *UpdateIndexRequest) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"tags\"")
+			}
+		case "records":
+			if err := func() error {
+				s.Records.Reset()
+				if err := s.Records.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"records\"")
 			}
 		default:
 			return errors.Errorf("unexpected field %q", k)

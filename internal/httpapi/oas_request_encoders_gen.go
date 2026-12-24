@@ -311,6 +311,22 @@ func encodePutDocumentRequest(
 			return errors.Wrap(err, "encode query")
 		}
 	}
+	{
+		// Encode "records" form field.
+		cfg := uri.QueryParameterEncodingConfig{
+			Name:    "records",
+			Style:   uri.QueryStyleForm,
+			Explode: true,
+		}
+		if err := q.EncodeParam(cfg, func(e uri.Encoder) error {
+			if val, ok := request.Records.Get(); ok {
+				return e.EncodeValue(conv.StringToString(string(val)))
+			}
+			return nil
+		}); err != nil {
+			return errors.Wrap(err, "encode query")
+		}
+	}
 	body, boundary := ht.CreateMultipartBody(func(w *multipart.Writer) error {
 		if err := request.Content.WriteMultipart("content", w); err != nil {
 			return errors.Wrap(err, "write \"content\"")

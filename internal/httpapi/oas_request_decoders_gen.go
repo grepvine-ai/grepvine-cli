@@ -1400,6 +1400,9 @@ func (s *Server) decodePutDocumentRequest(r *http.Request) (
 			case "search_from":
 				// Form parameter.
 				return true
+			case "records":
+				// Form parameter.
+				return true
 			case "content":
 				// File parameter.
 				return true
@@ -1540,6 +1543,53 @@ func (s *Server) decodePutDocumentRequest(r *http.Request) (
 				}
 				if err := func() error {
 					if value, ok := request.SearchFrom.Get(); ok {
+						if err := func() error {
+							if err := value.Validate(); err != nil {
+								return err
+							}
+							return nil
+						}(); err != nil {
+							return err
+						}
+					}
+					return nil
+				}(); err != nil {
+					return req, rawBody, close, errors.Wrap(err, "validate")
+				}
+			}
+		}
+		{
+			cfg := uri.QueryParameterDecodingConfig{
+				Name:    "records",
+				Style:   uri.QueryStyleForm,
+				Explode: true,
+			}
+			if err := q.HasParam(cfg); err == nil {
+				if err := q.DecodeParam(cfg, func(d uri.Decoder) error {
+					var requestDotRecordsVal Records
+					if err := func() error {
+						val, err := d.DecodeValue()
+						if err != nil {
+							return err
+						}
+
+						c, err := conv.ToString(val)
+						if err != nil {
+							return err
+						}
+
+						requestDotRecordsVal = Records(c)
+						return nil
+					}(); err != nil {
+						return err
+					}
+					request.Records.SetTo(requestDotRecordsVal)
+					return nil
+				}); err != nil {
+					return req, rawBody, close, errors.Wrap(err, "decode \"records\"")
+				}
+				if err := func() error {
+					if value, ok := request.Records.Get(); ok {
 						if err := func() error {
 							if err := value.Validate(); err != nil {
 								return err

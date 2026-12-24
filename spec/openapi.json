@@ -1882,7 +1882,7 @@
       },
       "patch": {
         "summary": "Update an index",
-        "description": "Changes the index's description or tags. A field absent from the request is left as it is. The name is immutable.",
+        "description": "Changes the index's description, tags or `records`. A field absent from the request is left as it is. The name is immutable.",
         "operationId": "updateIndex",
         "tags": [
           "Indexes"
@@ -2438,7 +2438,7 @@
     "/organizations/{organization}/indexes/{index}/query": {
       "post": {
         "summary": "Search an index",
-        "description": "Searches every searchable document in the index for a regular expression or literal text, and returns each match with the lines it covers, sorted by key, then line, then offset. A metadata filter restricts the search to matching documents, and context lines can be returned around each result. A pattern or filter that doesn't parse is rejected with 400 and code `invalid_pattern` or `invalid_filter`. Continue with `page` while `has_next` is true: a page can be empty while more results follow. Set `output` to `documents` to list only the matching documents, or to `count` to count results and documents, grouped by key with `delimiter`; narrow any search to keys under `prefix`.",
+        "description": "Searches every searchable document in the index for a regular expression or literal text, and returns each match with the lines it covers, sorted by key, then line, then offset. A metadata filter restricts the search to matching documents, and context lines can be returned around each result. A pattern or filter that doesn't parse is rejected with 400 and code `invalid_pattern` or `invalid_filter`. With `record_filter` the search is over records, the lines that hold one JSON object each, and selects them by their fields; one that doesn't parse is rejected with 400 and code `invalid_record_filter`, and one with `multiline` with `invalid_query`. `select` says which parts of each result to return, with any kind of search and without changing which results there are; one that isn't valid is rejected with 400 and code `invalid_select`. Continue with `page` while `has_next` is true: a page can be empty while more results follow. Set `output` to `documents` to list only the matching documents, or to `count` to count results and documents, grouped by key with `delimiter`; narrow any search to keys under `prefix`.",
         "operationId": "queryIndex",
         "tags": [
           "Search"
@@ -4426,6 +4426,7 @@
           "canonical_id",
           "description",
           "tags",
+          "records",
           "state",
           "document_count",
           "content_bytes",
@@ -4456,6 +4457,10 @@
           "tags": {
             "description": "Key/value labels on the index. Empty when none was set.",
             "$ref": "#/components/schemas/IndexTags"
+          },
+          "records": {
+            "description": "Whether the lines of a document stored in this index are read as records, unless the write says otherwise.",
+            "$ref": "#/components/schemas/Records"
           },
           "state": {
             "description": "Where the index is in its life. Only a `ready` index answers searches.",
@@ -4553,6 +4558,10 @@
           "tags": {
             "description": "Key/value labels for the index, at most 64. Optional.",
             "$ref": "#/components/schemas/IndexTags"
+          },
+          "records": {
+            "description": "Whether the lines of a document stored in this index are read as records, unless the write says otherwise. Optional; `off` when left out.",
+            "$ref": "#/components/schemas/Records"
           }
         }
       },
@@ -4568,6 +4577,10 @@
           "tags": {
             "description": "Tags to set, by key, and tags to remove, given as null. Other tags are unchanged.",
             "$ref": "#/components/schemas/IndexTagChanges"
+          },
+          "records": {
+            "description": "Whether the lines of a document stored from now on are read as records, unless the write says otherwise. Documents already stored keep what they were stored with.",
+            "$ref": "#/components/schemas/Records"
           }
         }
       },
@@ -4796,6 +4809,10 @@
           },
           "search_from": {
             "$ref": "#/components/schemas/SearchFrom"
+          },
+          "records": {
+            "description": "Whether this document's lines are read as records. Optional; the index's `records` when left out.",
+            "$ref": "#/components/schemas/Records"
           }
         }
       },
@@ -4833,6 +4850,10 @@
           },
           "search_from": {
             "$ref": "#/components/schemas/SearchFrom"
+          },
+          "records": {
+            "description": "Whether this document's lines are read as records. Optional; the index's `records` when left out.",
+            "$ref": "#/components/schemas/Records"
           }
         }
       },
@@ -4844,6 +4865,15 @@
           "frontmatter"
         ],
         "default": "start"
+      },
+      "Records": {
+        "description": "Whether a document's lines are read as records, which a search can select by their fields with\n`record_filter`. A record is a line that is one JSON object, with no number beyond the range of a 64-bit float. `auto` reads the records of\na document named `.jsonl` or `.ndjson`, or of one where at least half of the first 200 non-blank\nlines that end within 64 KiB of where its search starts are records, and no line of any other document, so prose or code that quotes a JSON line is\nnot read. `on` reads every line that is a record, whatever the rest of the document holds. `off`\nreads none: a search with `record_filter` never returns a line of the document, and\nstoring it does not pay for reading its fields. Either way the document is stored unchanged and a\ntext search reads every line. It is applied when the document is stored; changing an index's\n`records` does not change the documents already in it.\n",
+        "type": "string",
+        "enum": [
+          "auto",
+          "on",
+          "off"
+        ]
       },
       "DeleteObjectRecord": {
         "description": "One document of a batch to delete.",
@@ -5037,6 +5067,14 @@
             "type": "string",
             "maxLength": 8192
           },
+          "record_filter": {
+            "description": "Match only lines that are records and whose fields match this expression, such as `level = 'error' AND status >= 500`. A record is a line that holds one JSON object, as each line of a JSONL document does; its fields are the object's values by path, such as `user.email`, and a field of an array matches when any element does. The expression uses the syntax of `filter`, with a field name in double quotes when it is not a plain name, as in `\"@timestamp\"`. `filter` chooses the documents to search and `record_filter` the lines within them. A document stored with `records` `off`, the default of an index, has no records. An empty expression is the same as none. At most 8,192 bytes. It cannot be combined with `multiline`.",
+            "type": "string",
+            "maxLength": 8192
+          },
+          "select": {
+            "$ref": "#/components/schemas/Select"
+          },
           "lines_before": {
             "type": "integer",
             "minimum": 0,
@@ -5183,6 +5221,46 @@
             "items": {
               "$ref": "#/components/schemas/ContextLine"
             }
+          },
+          "selected": {
+            "$ref": "#/components/schemas/Selected"
+          }
+        }
+      },
+      "Select": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Which parts of each result to return. Without it a result has its text. With it a result has only the parts named here, besides its key, revision, position, matches and context lines, which are always returned. It never changes which results a search finds, so `count` is the same with it.",
+        "properties": {
+          "text": {
+            "description": "Whether to return the text of the lines the result covers, in `text`. When false `text` is empty.",
+            "type": "boolean",
+            "default": false
+          },
+          "record": {
+            "description": "The fields to return, in `selected.record`, of a result that is one line holding one JSON object, such as `[\"ts\", \"http.status\"]`. A field is named by its path, as in `record_filter` but always without quotes: `user.email`, `@timestamp`. It works whatever the `records` setting of the document. A result that is not such a line, or has none of the fields, is still returned; use `record_filter` to find only records.",
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        }
+      },
+      "Selected": {
+        "type": "object",
+        "description": "The parts of a result that the query's `select` named, by where they come from. Present only when the query has a `select`.",
+        "properties": {
+          "record": {
+            "type": "object",
+            "description": "The fields named in `select.record`, by path. Present only when the query names any. A value is the line's own, whole when it is an object or an array, and null when it is null; a field the line does not have is left out. A path that leads through an array, such as `items.sku` where `items` is an array of objects, gives an array of the values found.",
+            "additionalProperties": {}
+          },
+          "record_truncated": {
+            "type": "boolean",
+            "description": "Whether fields the line has were left out of `record`, because their values did not fit in 64 KiB in all. They are taken in the order of `select.record`. Present only with `record`."
           }
         }
       },
