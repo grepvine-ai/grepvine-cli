@@ -86,9 +86,12 @@ gv index update example/logs --records auto
 gv upload app.jsonl --index example/logs
 gv search example/logs --record-filter "level = 'error' AND status >= 500"
 gv search example/logs timeout --record-filter 'status >= 500'
+gv search example/logs timeout --select ts,http.status
 ```
 
 `--record-filter` has the syntax of `--filter`: `--filter` chooses documents, `--record-filter` the lines within them. The pattern can be left out.
+
+`--select` prints the named fields of each result's line, as one JSON object, in place of the line. It works with any search, whatever the index's `records` setting, and never changes which results are found: a line that is not one JSON object prints `{}`.
 
 Search, list, download and delete documents. `delete` takes one or more keys:
 

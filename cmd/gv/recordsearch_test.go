@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -91,5 +92,66 @@ func TestSearchRecords(t *testing.T) {
 	}
 	if len(requests) != 0 {
 		t.Fatalf("a refused search sent %d requests", len(requests))
+	}
+}
+
+func TestSearchSelectsFields(t *testing.T) {
+	var requests []map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&request)
+		requests = append(requests, request)
+		w.Header().Set("Content-Type", "application/json")
+		result := func(line, last int, selected, after string) string {
+			return fmt.Sprintf(`{"key":"app.jsonl","revision":"r1","line_number":%d,"last_line_number":%d,"line_start_offset":0,"line_end_offset":14,"text_start_offset":0,"text_line_number":%d,"text":"","matches":[{"offset":3,"length":2}],"text_truncated":false,"matches_truncated":false,"selected":%s%s}`, line, last, line, selected, after)
+		}
+		fmt.Fprintf(w, `{"results":[%s,%s,%s],"pagination":{"next_page_id":"","has_next":false}}`,
+			result(2, 2, `{"record":{"http.status":503,"a\"b":[1, null],"id":9007199254740993},"record_truncated":false}`, ""),
+			result(4, 5, `{"record":{},"record_truncated":false}`, `,"lines_after":[{"line_number":6,"text":"next","text_truncated":false}]`),
+			result(9, 9, `{"record":{"id":1},"record_truncated":true}`, ""))
+	}))
+	defer server.Close()
+	a, stdout, stderr := testApp(t, server.URL+"/v1")
+	if err := saveConfig(a.configPath, config{APIKey: "test-key"}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Fields print in the order asked for, as the line writes them; a line
+	// without any prints an empty object, once however many lines it covers.
+	if err := runGv(a, stdout, stderr, "search", "acme/logs", "timeout", "--color=always", "--select", "id,http.status", "--select", `"a""b"`, "--select", "missing"); err != nil {
+		t.Fatal(err)
+	}
+	plain := strings.NewReplacer(ansiPath, "", ansiLine, "", ansiReset, "").Replace(stdout.String())
+	if want := "app.jsonl:2:{\"id\":9007199254740993,\"http.status\":503,\"a\\\"b\":[1, null]}\napp.jsonl:4:{}\napp.jsonl-6-next\napp.jsonl:9:{\"id\":1}\n"; plain != want {
+		t.Fatalf("output = %q, want %q", plain, want)
+	}
+	if !strings.Contains(stderr.String(), "too large to return: 1") {
+		t.Fatalf("stderr = %q, want a note about the fields left out", stderr.String())
+	}
+	if got, want := fmt.Sprint(requests[0]["select"]), `map[record:[id http.status a"b missing]]`; got != want {
+		t.Fatalf("select = %s, want %s", got, want)
+	}
+
+	stdout.Reset()
+	if err := runGv(a, stdout, stderr, "search", "acme/logs", "timeout", "--json", "--select", "id"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fmt.Sprint(requests[1]["select"]), `map[record:[id]]`; got != want {
+		t.Fatalf("select = %s, want %s", got, want)
+	}
+	if !strings.Contains(stdout.String(), `"id":9007199254740993`) || !strings.Contains(stdout.String(), `"record_truncated":true`) {
+		t.Fatalf("JSON output = %s", stdout.String())
+	}
+
+	requests = nil
+	if err := runGv(a, stdout, stderr, "search", "acme/logs", "timeout", "--select="); err == nil || !strings.Contains(err.Error(), "at least one field") {
+		t.Errorf("error without fields = %v", err)
+	}
+	// A search without --select asks for none, so its output stays the same.
+	if err := runGv(a, stdout, stderr, "search", "acme/logs", "timeout"); err != nil {
+		t.Fatal(err)
+	}
+	if len(requests) != 1 || requests[0]["select"] != nil {
+		t.Fatalf("requests = %v, want one without select", requests)
 	}
 }
