@@ -22,9 +22,11 @@ type searchOptions struct {
 	multiline  bool
 	color      string
 	filter     string
-	pageSize   int
-	maxResults int
-	indexRef   string
+	// recordFilter searches records: the lines that are one JSON object.
+	recordFilter string
+	pageSize     int
+	maxResults   int
+	indexRef     string
 	// before and after are the context lines printed around each match, as
 	// grep's -B and -A. context is -C, which sets whichever of the two was
 	// not given on its own.
@@ -41,9 +43,18 @@ func newSearchCommand(a *app) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "search ORGANIZATION/INDEX PATTERN",
 		Short: "Search an index",
-		Args:  cobra.RangeArgs(1, 3),
+		Long: `Search an index.
+
+With --record-filter, the search is over records: lines that hold one JSON
+object each, as in a JSONL file, in documents stored while the index's records
+setting was auto or on (see gv index update --records). It selects records by
+their fields, and PATTERN can be left out to take every one it selects.`,
+		Example: `  gv search example/docs 'func \w+Handler\('
+  gv search example/logs --record-filter "level = 'error' AND status >= 500"
+  gv search example/logs timeout --record-filter 'status >= 500'`,
+		Args: cobra.RangeArgs(0, 3),
 		RunE: func(command *cobra.Command, args []string) error {
-			organization, index, pattern, err := a.searchArgumentsWithIndex(args, options.indexRef)
+			organization, index, pattern, err := a.searchArgumentsWithIndex(args, options)
 			if err != nil {
 				return err
 			}
@@ -72,6 +83,7 @@ func newSearchCommand(a *app) *cobra.Command {
 	flags.BoolVarP(&options.wholeWord, "word-regexp", "w", false, "match whole Unicode words (requires -F)")
 	flags.BoolVarP(&options.multiline, "multiline", "U", false, "let a match span lines")
 	flags.StringVar(&options.filter, "filter", "", "metadata filter expression")
+	flags.StringVar(&options.recordFilter, "record-filter", "", "match only records whose fields match this expression, such as \"status >= 500\"")
 	flags.StringVar(&options.indexRef, "index", "", "index as ORGANIZATION/INDEX")
 	flags.IntVarP(&options.after, "after-context", "A", 0, "print this many lines after each match (at most 20)")
 	flags.IntVarP(&options.before, "before-context", "B", 0, "print this many lines before each match (at most 20)")
@@ -83,14 +95,20 @@ func newSearchCommand(a *app) *cobra.Command {
 	return command
 }
 
-func (a *app) searchArgumentsWithIndex(args []string, indexRef string) (string, string, string, error) {
-	if indexRef == "" {
+func (a *app) searchArgumentsWithIndex(args []string, options searchOptions) (string, string, string, error) {
+	if options.recordFilter != "" {
+		// An omitted PATTERN is the empty one, which every record matches.
+		if options.indexRef == "" && len(args) == 1 || options.indexRef != "" && len(args) == 0 {
+			args = append(args, "")
+		}
+	}
+	if options.indexRef == "" {
 		return a.searchArguments(args)
 	}
 	if len(args) != 1 {
 		return "", "", "", errors.New("with --index, pass exactly one PATTERN")
 	}
-	organization, index, err := a.parseIndexReference(indexRef)
+	organization, index, err := a.parseIndexReference(options.indexRef)
 	return organization, index, args[0], err
 }
 
@@ -108,6 +126,9 @@ func (a *app) searchArguments(args []string) (string, string, string, error) {
 func (a *app) search(ctx context.Context, organization, index, pattern string, options searchOptions) (int, error) {
 	if options.wholeWord && !options.fixed {
 		return 0, fmt.Errorf("-w requires literal mode (-F)")
+	}
+	if options.multiline && options.recordFilter != "" {
+		return 0, errors.New("-U cannot be combined with --record-filter: a record is one line")
 	}
 	if options.pageSize < 1 || options.pageSize > 200 {
 		return 0, fmt.Errorf("amount must be between 1 and 200")
@@ -143,6 +164,9 @@ func (a *app) search(ctx context.Context, organization, index, pattern string, o
 	}
 	if options.filter != "" {
 		request.Filter = httpapi.NewOptString(options.filter)
+	}
+	if options.recordFilter != "" {
+		request.RecordFilter = httpapi.NewOptString(options.recordFilter)
 	}
 	if options.before > 0 {
 		request.LinesBefore = httpapi.NewOptInt(options.before)

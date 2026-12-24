@@ -41,3 +41,11 @@ func (s *QueryRequest) setDefaults() {
 		s.Output.SetTo(val)
 	}
 }
+
+// setDefaults set default value of fields.
+func (s *Select) setDefaults() {
+	{
+		val := bool(false)
+		s.Text.SetTo(val)
+	}
+}

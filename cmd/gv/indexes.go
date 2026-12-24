@@ -243,8 +243,20 @@ func validateDescription(value string) (string, error) {
 	return value, nil
 }
 
+// recordsHelp describes --records for index create and update.
+const recordsHelp = "read the lines of documents stored from now on as JSON records, for gv search --record-filter: auto (JSONL files and documents that are mostly JSON lines), on (every document) or off"
+
+func parseRecords(value string) (httpapi.Records, error) {
+	records := httpapi.Records(value)
+	if err := records.Validate(); err != nil {
+		return "", errors.New("--records must be auto, on or off")
+	}
+	return records, nil
+}
+
 func newIndexCreateCommand(a *app) *cobra.Command {
 	var description descriptionFlags
+	var records string
 	var tagFlags []string
 	command := &cobra.Command{
 		Use:   "create ORGANIZATION/INDEX",
@@ -270,11 +282,19 @@ func newIndexCreateCommand(a *app) *cobra.Command {
 				}
 				request.Tags = httpapi.NewOptIndexTags(tags)
 			}
+			if command.Flags().Changed("records") {
+				value, err := parseRecords(records)
+				if err != nil {
+					return err
+				}
+				request.Records = httpapi.NewOptRecords(value)
+			}
 			return a.createIndex(command.Context(), organization, request)
 		},
 	}
 	description.register(command)
 	command.Flags().StringArrayVar(&tagFlags, "tag", nil, "a KEY=VALUE tag; repeat for several")
+	command.Flags().StringVar(&records, "records", "off", recordsHelp)
 	return command
 }
 
@@ -299,32 +319,49 @@ func (a *app) createIndex(ctx context.Context, organization string, request *htt
 
 func newIndexUpdateCommand(a *app) *cobra.Command {
 	var description descriptionFlags
+	var records string
 	command := &cobra.Command{
 		Use:   "update ORGANIZATION/INDEX",
-		Short: "Change an index's description",
-		Long: `Change an index's description.
+		Short: "Change an index's description or records setting",
+		Long: `Change an index's description or records setting.
 
 The description is Markdown. Pass it inline with --description, or from a
 file with --description-file (use - for standard input). An empty
---description clears it.`,
+--description clears it.
+
+--records says whether the lines of documents stored from now on are read as
+JSON records, which gv search --record-filter searches. Documents
+already in the index keep what they were stored with until they are stored
+again.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			organization, index, err := a.parseIndexReference(args[0])
 			if err != nil {
 				return err
 			}
-			if !description.given(command) {
-				return errors.New("nothing to change; pass --description or --description-file")
+			if !description.given(command) && !command.Flags().Changed("records") {
+				return errors.New("nothing to change; pass --description, --description-file or --records")
 			}
-			value, err := description.resolve(command, a.stdin)
-			if err != nil {
-				return err
+			request := &httpapi.UpdateIndexRequest{}
+			if description.given(command) {
+				value, err := description.resolve(command, a.stdin)
+				if err != nil {
+					return err
+				}
+				request.Description = httpapi.NewOptIndexDescription(httpapi.IndexDescription(value))
 			}
-			request := &httpapi.UpdateIndexRequest{Description: httpapi.NewOptIndexDescription(httpapi.IndexDescription(value))}
+			if command.Flags().Changed("records") {
+				value, err := parseRecords(records)
+				if err != nil {
+					return err
+				}
+				request.Records = httpapi.NewOptRecords(value)
+			}
 			return a.updateIndex(command.Context(), organization, index, request)
 		},
 	}
 	description.register(command)
+	command.Flags().StringVar(&records, "records", "", recordsHelp)
 	return command
 }
 
@@ -426,6 +463,7 @@ func (a *app) printIndex(index *httpapi.Index, asJSON bool) error {
 	fmt.Fprintf(table, "State:\t%s\n", index.State)
 	fmt.Fprintf(table, "Documents:\t%d\n", index.DocumentCount)
 	fmt.Fprintf(table, "Size:\t%s\n", formatSize(float64(index.ContentBytes)))
+	fmt.Fprintf(table, "Records:\t%s\n", index.Records)
 	fmt.Fprintf(table, "Created:\t%s\n", index.CreatedAt.UTC().Format(time.RFC3339))
 	if updated, ok := index.LastUpdatedAt.Get(); ok {
 		fmt.Fprintf(table, "Last written:\t%s\n", updated.UTC().Format(time.RFC3339))

@@ -1062,7 +1062,7 @@ func (s *fakeService) ListIndexes(_ context.Context, params httpapi.ListIndexesP
 			continue
 		}
 		v := s.indexes[name]
-		results = append(results, httpapi.IndexSummary{ID: v.ID, Organization: v.Organization, Name: v.Name, CanonicalID: v.CanonicalID, Description: v.Description, Tags: v.Tags, State: v.State, DocumentCount: v.DocumentCount, ContentBytes: v.ContentBytes, CreatedAt: v.CreatedAt, LastUpdatedAt: v.LastUpdatedAt})
+		results = append(results, httpapi.IndexSummary{ID: v.ID, Organization: v.Organization, Name: v.Name, CanonicalID: v.CanonicalID, Description: v.Description, Tags: v.Tags, Records: v.Records, State: v.State, DocumentCount: v.DocumentCount, ContentBytes: v.ContentBytes, CreatedAt: v.CreatedAt, LastUpdatedAt: v.LastUpdatedAt})
 		if i+1 < len(names) {
 			page = httpapi.Pagination{HasNext: true, NextPageID: name}
 		}
@@ -1090,7 +1090,7 @@ func (s *fakeService) CreateIndex(_ context.Context, request *httpapi.CreateInde
 	}
 	index := &httpapi.Index{
 		ID: uuid.New(), Organization: params.Organization, Name: request.Name, CanonicalID: "canonical", Description: request.Description.Or(""),
-		Tags: httpapi.IndexTags{}, State: httpapi.IndexStateReady, CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+		Tags: httpapi.IndexTags{}, Records: request.Records.Or(httpapi.RecordsOff), State: httpapi.IndexStateReady, CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 	}
 	maps.Copy(index.Tags, request.Tags.Or(nil))
 	s.indexes[strings.ToLower(string(request.Name))] = index
@@ -1108,6 +1108,7 @@ func (s *fakeService) UpdateIndex(_ context.Context, request *httpapi.UpdateInde
 	if description, ok := request.Description.Get(); ok {
 		index.Description = description
 	}
+	index.Records = request.Records.Or(index.Records)
 	if changes, ok := request.Tags.Get(); ok {
 		if index.Tags == nil {
 			index.Tags = httpapi.IndexTags{}

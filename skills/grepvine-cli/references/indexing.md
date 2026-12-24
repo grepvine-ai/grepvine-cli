@@ -7,11 +7,14 @@ gv index create ORGANIZATION/INDEX --description "API reference for the payments
 gv index create ORGANIZATION/INDEX --description-file DESCRIPTION.md --tag team=payments --tag env=prod
 gv index update ORGANIZATION/INDEX --description-file DESCRIPTION.md
 gv index update ORGANIZATION/INDEX --description ""        # clear it
+gv index update ORGANIZATION/INDEX --records auto          # let searches select JSONL lines by field
 ```
 
 An index name starts with a letter and holds letters, digits and hyphens. Creating an index requires the admin or owner role in its organization.
 
 Write the description for the people and agents who will search the index: what it holds, where it comes from, how keys are laid out, and how often it is updated. It is Markdown.
+
+`--records`, on `create` and `update`, says whether the lines of documents stored from then on are read as JSON records for `gv search --record-filter`: `auto` for JSONL files and documents that open with mostly JSON lines, `on` for every document, `off` (the default) for none. Documents already in the index keep what they were stored with until they are stored again. It is unrelated to `gv upload --records`, which imports documents from NDJSON files.
 
 Tags are `KEY=VALUE` pairs on the index:
 
@@ -53,7 +56,7 @@ gv upload records.ndjson --records --index ORGANIZATION/INDEX --json
 - A document's key is the file's path relative to the directory uploaded, after the optional prefix. Uploading a key that exists replaces that document.
 - `gv upload` never deletes documents. Use it when the index collects documents from several places, and `gv sync` when it should mirror one directory.
 - An `s3://` source is read with the user's AWS credentials.
-- `--records` reads NDJSON files of `{"key", "content", "metadata", "search_from"}` objects (`search_from` is optional: `start` or `frontmatter`), one per line, optionally gzip-compressed. A metadata value is a plain string, boolean or integer, or a tagged `{"type", "value"}` object; numbers that are not integers and timestamps are always tagged, for example `{"team": "payments", "due": {"type": "timestamp", "value": "2026-03-04T05:06:07Z"}}`. The types are `string`, `integer`, `number`, `boolean` and `timestamp`.
+- `--records` reads NDJSON files of `{"key", "content", "metadata", "search_from", "records"}` objects (`search_from` is optional: `start` or `frontmatter`; so is `records`: `auto`, `on` or `off`, in place of the index's setting), one per line, optionally gzip-compressed. A metadata value is a plain string, boolean or integer, or a tagged `{"type", "value"}` object; numbers that are not integers and timestamps are always tagged, for example `{"team": "payments", "due": {"type": "timestamp", "value": "2026-03-04T05:06:07Z"}}`. The types are `string`, `integer`, `number`, `boolean` and `timestamp`.
 - Directory uploads skip what `.gitignore` excludes. Content must be UTF-8 text to be searchable; other files are stored but never match a search.
 
 ## Markdown frontmatter: --frontmatter
