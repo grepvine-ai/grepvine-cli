@@ -18,6 +18,8 @@ gv search --index ORGANIZATION/INDEX PATTERN [flags]
 | `-C N`, `-B N`, `-A N` | Context lines around each result, up to 20. |
 | `--filter EXPR` | Only search documents whose metadata matches EXPR. |
 | `--record-filter EXPR` | Only match records, lines that are one JSON object, whose fields match EXPR. |
+| `--select FIELDS` | Return only these fields of each result's JSON line, such as `ts,http.status`, in place of its text. |
+| `--select-text` | With `--select` and `--json`, return the text too. |
 | `--amount N` | Results fetched per request, 1 to 200. Rarely needed. |
 
 `gv search` exits with status 0 when something matched, 1 when nothing did, and 2 on an error.
@@ -50,6 +52,7 @@ Each line is one result: one match, or several matches that share lines, with th
 | `text_start_offset` | Byte offset of `text` in the document. A match starts at byte `offset - text_start_offset` of `text`. |
 | `line_start_offset`, `line_end_offset` | Byte offsets of the covered lines in the document. |
 | `matches_truncated` | True when some matches on these lines were left out. |
+| `selected` | Present only with `--select`: the fields by path in `record`, and `record_truncated`. |
 | `lines_before`, `lines_after` | Context lines, each `{"line_number", "text", "text_truncated"}`. Present only with `-B`, `-A` or `-C`. |
 
 Offsets count bytes, not characters. To read more of a document around a result, use `gv get ORGANIZATION/INDEX KEY --range bytes=START-END` with offsets from the result.
@@ -88,11 +91,14 @@ type = 'table' AND stale_after < CURRENT_DATE
 ```sh
 gv search ORGANIZATION/INDEX --record-filter "level = 'error' AND status >= 500" --json --max-results 50
 gv search ORGANIZATION/INDEX 'timeout' --record-filter 'user.email IS NOT NULL' --json --max-results 50
+gv search ORGANIZATION/INDEX 'timeout' --select ts,http.status --json --max-results 50
 ```
 
 - A record is a line that holds one JSON object. Records are searched only in documents stored while the index's `records` was `auto` or `on`: check `records` in `gv index info ORGANIZATION/INDEX --json`. When it is `off`, search the text with a pattern instead.
 - `--record-filter` uses the filter language above over the record's fields: `user.email` is a path into the object, a field of an array matches when any element does, and a name that is not a plain word goes in double quotes, as in `"@timestamp"`.
-- The pattern can be left out to take every record. `-U` cannot be used with records.
+- The pattern can be left out to take every record. `-U` cannot be used with `--record-filter`.
+- `--select` returns up to 32 fields and works with any search, whatever the index's `records` setting. A path is written as in `--record-filter` but without quotes, as in `@timestamp`, and one that leads through an array gives an array of the values found.
+- `--select` never changes which results are found. A line that is not one JSON object is still returned, with `record` empty, and a field the line does not have is left out. `record_truncated` is true when fields were left out because their values passed 64 KiB in all: select fewer.
 
 ## Finding things efficiently
 

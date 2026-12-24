@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/go-faster/jx"
+
 	"github.com/grepvine-ai/grepvine-cli/internal/httpapi"
 )
 
@@ -43,13 +45,17 @@ type searchPrinter struct {
 	// context is whether the search asked for context lines; it decides
 	// whether group separators are printed at all.
 	context bool
+	// fields are the record fields printed in place of each result's text.
+	fields  []string
 	lastKey string
 	// lastLine is the last line number printed for lastKey, or zero.
 	lastLine int
 	// pending holds the trailing context of the last result, not yet printed.
 	pending []httpapi.ContextLine
 	started bool
-	line    strings.Builder
+	// truncated counts the results that came without some of their fields.
+	truncated int
+	line      strings.Builder
 }
 
 func (a *app) newSearchPrinter(options searchOptions) (*searchPrinter, error) {
@@ -63,7 +69,7 @@ func (a *app) newSearchPrinter(options searchOptions) (*searchPrinter, error) {
 	default:
 		return nil, fmt.Errorf("--color must be auto, always or never")
 	}
-	return &searchPrinter{out: a.stdout, color: color, heading: a.stdoutTTY, context: options.before > 0 || options.after > 0}, nil
+	return &searchPrinter{out: a.stdout, color: color, heading: a.stdoutTTY, context: options.before > 0 || options.after > 0, fields: options.fields}, nil
 }
 
 func (p *searchPrinter) print(result httpapi.QueryResult) {
@@ -86,6 +92,46 @@ func (p *searchPrinter) print(result httpapi.QueryResult) {
 	for _, line := range result.LinesBefore {
 		p.writeLine(line.LineNumber, func() { p.line.WriteString(line.Text) }, false)
 	}
+	if len(p.fields) > 0 {
+		if result.Selected.Value.RecordTruncated.Value {
+			p.truncated++
+		}
+		// The fields stand for all the lines the result covers.
+		p.writeLine(result.LineNumber, func() { p.writeFields(result.Selected.Value.Record.Value) }, true)
+	} else {
+		p.writeResultText(result)
+	}
+	p.lastLine = max(p.lastLine, result.LastLineNumber)
+	p.pending = result.LinesAfter
+	_, _ = io.WriteString(p.out, p.line.String())
+	p.line.Reset()
+}
+
+// writeFields prints a result's record fields as one JSON object, in the
+// order they were asked for, without the ones its line does not have.
+func (p *searchPrinter) writeFields(record httpapi.SelectedRecord) {
+	p.line.WriteByte('{')
+	first := true
+	for _, field := range p.fields {
+		value, ok := record[field]
+		if !ok {
+			continue
+		}
+		if !first {
+			p.line.WriteByte(',')
+		}
+		first = false
+		var encoder jx.Encoder
+		encoder.Str(field)
+		p.line.Write(encoder.Bytes())
+		p.line.WriteByte(':')
+		p.line.Write(value)
+	}
+	p.line.WriteByte('}')
+}
+
+// writeResultText prints every line of a result's text.
+func (p *searchPrinter) writeResultText(result httpapi.QueryResult) {
 	// The text holds every line the result covers, from the line numbered
 	// TextLineNumber; a text cut at its start begins on a later line than the
 	// result, and each physical line prints with its own number.
@@ -105,10 +151,6 @@ func (p *searchPrinter) print(result httpapi.QueryResult) {
 		}
 		start = end + 1
 	}
-	p.lastLine = max(p.lastLine, result.LastLineNumber)
-	p.pending = result.LinesAfter
-	_, _ = io.WriteString(p.out, p.line.String())
-	p.line.Reset()
 }
 
 // finish prints the trailing context held back from the last result.

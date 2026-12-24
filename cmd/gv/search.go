@@ -24,9 +24,13 @@ type searchOptions struct {
 	filter     string
 	// recordFilter searches records: the lines that are one JSON object.
 	recordFilter string
-	pageSize     int
-	maxResults   int
-	indexRef     string
+	// fields are the record fields printed in place of the text, and
+	// selectText keeps the text beside them in the JSON output.
+	fields     []string
+	selectText bool
+	pageSize   int
+	maxResults int
+	indexRef   string
 	// before and after are the context lines printed around each match, as
 	// grep's -B and -A. context is -C, which sets whichever of the two was
 	// not given on its own.
@@ -48,10 +52,16 @@ func newSearchCommand(a *app) *cobra.Command {
 With --record-filter, the search is over records: lines that hold one JSON
 object each, as in a JSONL file, in documents stored while the index's records
 setting was auto or on (see gv index update --records). It selects records by
-their fields, and PATTERN can be left out to take every one it selects.`,
+their fields, and PATTERN can be left out to take every one it selects.
+
+With --select, each result prints the named fields of its line, as one JSON
+object, in place of the line. It works with any search and any records setting,
+and never changes which results are found: a line that is not one JSON object
+prints {}. Name a field by its path, as in --record-filter but without quotes.`,
 		Example: `  gv search example/docs 'func \w+Handler\('
   gv search example/logs --record-filter "level = 'error' AND status >= 500"
-  gv search example/logs timeout --record-filter 'status >= 500'`,
+  gv search example/logs timeout --record-filter 'status >= 500'
+  gv search example/logs timeout --select ts,http.status`,
 		Args: cobra.RangeArgs(0, 3),
 		RunE: func(command *cobra.Command, args []string) error {
 			organization, index, pattern, err := a.searchArgumentsWithIndex(args, options)
@@ -59,6 +69,9 @@ their fields, and PATTERN can be left out to take every one it selects.`,
 				return err
 			}
 			flags := command.Flags()
+			if flags.Changed("select") && len(options.fields) == 0 {
+				return errors.New("--select needs at least one field, such as --select ts,http.status")
+			}
 			if flags.Changed("context") {
 				if !flags.Changed("before-context") {
 					options.before = options.context
@@ -84,6 +97,8 @@ their fields, and PATTERN can be left out to take every one it selects.`,
 	flags.BoolVarP(&options.multiline, "multiline", "U", false, "let a match span lines")
 	flags.StringVar(&options.filter, "filter", "", "metadata filter expression")
 	flags.StringVar(&options.recordFilter, "record-filter", "", "match only records whose fields match this expression, such as \"status >= 500\"")
+	flags.StringSliceVar(&options.fields, "select", nil, "print only these fields of each result's JSON line, such as ts,http.status (at most 32)")
+	flags.BoolVar(&options.selectText, "select-text", false, "with --select and --json, return the text too")
 	flags.StringVar(&options.indexRef, "index", "", "index as ORGANIZATION/INDEX")
 	flags.IntVarP(&options.after, "after-context", "A", 0, "print this many lines after each match (at most 20)")
 	flags.IntVarP(&options.before, "before-context", "B", 0, "print this many lines before each match (at most 20)")
@@ -130,6 +145,9 @@ func (a *app) search(ctx context.Context, organization, index, pattern string, o
 	if options.multiline && options.recordFilter != "" {
 		return 0, errors.New("-U cannot be combined with --record-filter: a record is one line")
 	}
+	if options.selectText && (len(options.fields) == 0 || !options.json) {
+		return 0, errors.New("--select-text requires --select and --json")
+	}
 	if options.pageSize < 1 || options.pageSize > 200 {
 		return 0, fmt.Errorf("amount must be between 1 and 200")
 	}
@@ -145,7 +163,12 @@ func (a *app) search(ctx context.Context, organization, index, pattern string, o
 		// The last result's trailing context is held until the next result or
 		// the end, whichever comes first, including an end forced by --max-results
 		// or an error.
-		defer printer.finish()
+		defer func() {
+			printer.finish()
+			if printer.truncated > 0 {
+				fmt.Fprintf(a.stderr, "gv: results missing fields that were too large to return: %d. Select fewer fields, or read the document with gv get.\n", printer.truncated)
+			}
+		}()
 	}
 	client, _, _, err := a.client(true)
 	if err != nil {
@@ -167,6 +190,9 @@ func (a *app) search(ctx context.Context, organization, index, pattern string, o
 	}
 	if options.recordFilter != "" {
 		request.RecordFilter = httpapi.NewOptString(options.recordFilter)
+	}
+	if len(options.fields) > 0 {
+		request.Select = httpapi.NewOptSelect(httpapi.Select{Text: httpapi.NewOptBool(options.selectText), Record: options.fields})
 	}
 	if options.before > 0 {
 		request.LinesBefore = httpapi.NewOptInt(options.before)
