@@ -19,7 +19,6 @@ gv search --index ORGANIZATION/INDEX PATTERN [flags]
 | `--filter EXPR` | Only search documents whose metadata matches EXPR. |
 | `--record-filter EXPR` | Only match records, lines that are one JSON object, whose fields match EXPR. |
 | `--select FIELDS` | Return only these fields of each result's JSON line, such as `ts,http.status`, in place of its text. |
-| `--select-text` | With `--select` and `--json`, return the text too. |
 | `--amount N` | Results fetched per request, 1 to 200. Rarely needed. |
 
 `gv search` exits with status 0 when something matched, 1 when nothing did, and 2 on an error.

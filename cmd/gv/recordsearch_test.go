@@ -128,15 +128,15 @@ func TestSearchSelectsFields(t *testing.T) {
 	if !strings.Contains(stderr.String(), "too large to return: 1") {
 		t.Fatalf("stderr = %q, want a note about the fields left out", stderr.String())
 	}
-	if got, want := fmt.Sprint(requests[0]["select"]), `map[record:[id http.status a"b missing] text:false]`; got != want {
+	if got, want := fmt.Sprint(requests[0]["select"]), `map[record:[id http.status a"b missing]]`; got != want {
 		t.Fatalf("select = %s, want %s", got, want)
 	}
 
 	stdout.Reset()
-	if err := runGv(a, stdout, stderr, "search", "acme/logs", "timeout", "--json", "--select", "id", "--select-text"); err != nil {
+	if err := runGv(a, stdout, stderr, "search", "acme/logs", "timeout", "--json", "--select", "id"); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := fmt.Sprint(requests[1]["select"]), `map[record:[id] text:true]`; got != want {
+	if got, want := fmt.Sprint(requests[1]["select"]), `map[record:[id]]`; got != want {
 		t.Fatalf("select = %s, want %s", got, want)
 	}
 	if !strings.Contains(stdout.String(), `"id":9007199254740993`) || !strings.Contains(stdout.String(), `"record_truncated":true`) {
@@ -144,14 +144,8 @@ func TestSearchSelectsFields(t *testing.T) {
 	}
 
 	requests = nil
-	for _, test := range []struct{ args, want string }{
-		{"--select=", "at least one field"},
-		{"--select-text --json", "requires --select"},
-		{"--select id --select-text", "--json"},
-	} {
-		if err := runGv(a, stdout, stderr, append([]string{"search", "acme/logs", "timeout"}, strings.Fields(test.args)...)...); err == nil || !strings.Contains(err.Error(), test.want) {
-			t.Errorf("gv search %s error = %v, want %q", test.args, err, test.want)
-		}
+	if err := runGv(a, stdout, stderr, "search", "acme/logs", "timeout", "--select="); err == nil || !strings.Contains(err.Error(), "at least one field") {
+		t.Errorf("error without fields = %v", err)
 	}
 	// A search without --select asks for none, so its output stays the same.
 	if err := runGv(a, stdout, stderr, "search", "acme/logs", "timeout"); err != nil {

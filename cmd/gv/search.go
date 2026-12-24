@@ -24,10 +24,8 @@ type searchOptions struct {
 	filter     string
 	// recordFilter searches records: the lines that are one JSON object.
 	recordFilter string
-	// fields are the record fields printed in place of the text, and
-	// selectText keeps the text beside them in the JSON output.
+	// fields are the record fields returned in place of the text.
 	fields     []string
-	selectText bool
 	pageSize   int
 	maxResults int
 	indexRef   string
@@ -98,7 +96,6 @@ prints {}. Name a field by its path, as in --record-filter but without quotes.`,
 	flags.StringVar(&options.filter, "filter", "", "metadata filter expression")
 	flags.StringVar(&options.recordFilter, "record-filter", "", "match only records whose fields match this expression, such as \"status >= 500\"")
 	flags.StringSliceVar(&options.fields, "select", nil, "print only these fields of each result's JSON line, such as ts,http.status (at most 32)")
-	flags.BoolVar(&options.selectText, "select-text", false, "with --select and --json, return the text too")
 	flags.StringVar(&options.indexRef, "index", "", "index as ORGANIZATION/INDEX")
 	flags.IntVarP(&options.after, "after-context", "A", 0, "print this many lines after each match (at most 20)")
 	flags.IntVarP(&options.before, "before-context", "B", 0, "print this many lines before each match (at most 20)")
@@ -145,9 +142,6 @@ func (a *app) search(ctx context.Context, organization, index, pattern string, o
 	if options.multiline && options.recordFilter != "" {
 		return 0, errors.New("-U cannot be combined with --record-filter: a record is one line")
 	}
-	if options.selectText && (len(options.fields) == 0 || !options.json) {
-		return 0, errors.New("--select-text requires --select and --json")
-	}
 	if options.pageSize < 1 || options.pageSize > 200 {
 		return 0, fmt.Errorf("amount must be between 1 and 200")
 	}
@@ -192,7 +186,7 @@ func (a *app) search(ctx context.Context, organization, index, pattern string, o
 		request.RecordFilter = httpapi.NewOptString(options.recordFilter)
 	}
 	if len(options.fields) > 0 {
-		request.Select = httpapi.NewOptSelect(httpapi.Select{Text: httpapi.NewOptBool(options.selectText), Record: options.fields})
+		request.Select = httpapi.NewOptSelect(httpapi.Select{Record: options.fields})
 	}
 	if options.before > 0 {
 		request.LinesBefore = httpapi.NewOptInt(options.before)
